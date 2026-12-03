@@ -1,0 +1,134 @@
+# Tasks
+
+The backlog for Movie Picker, in order. `/next-task` takes the first unticked task whose dependencies are all ticked. Tasks marked **[Alex]** are done by hand (accounts, secrets, AWS changes); Claude Code skips them and reminds Alex when one blocks the next task.
+
+Each task should fit in one sitting and one commit. If a task turns out bigger, split it here before starting.
+
+## Phase 1 – Setup and proof of concept
+
+- [x] **T01 – Scaffold the Next.js app**
+  - Depends on: –
+  - Next.js (App Router, TypeScript strict, Tailwind) created with Bun; ESLint and Prettier configured; Vitest + Testing Library + MSW installed.
+  - `package.json` scripts: `dev`, `build`, `start`, `lint`, `typecheck` (`next typegen && tsc --noEmit`), `test` (`vitest run`), `format`.
+  - `.gitignore` covers `.env*` (but not `.env.example`), `.next/`, `node_modules/`, `.terraform/`, `*.tfstate*`.
+  - `.env.example` lists `TMDB_API_KEY` and `GROQ_API_KEY` with empty values.
+  - Done when: `bun run lint`, `typecheck`, `test` (one placeholder test) and `build` all pass.
+
+- [ ] **T02 – [Alex] API keys**
+  - Depends on: T01
+  - Create TMDB and Groq accounts; put both keys in `.env.local`. Claude never reads this file.
+
+- [ ] **T03 – Design tokens and layout shell**
+  - Depends on: T01
+  - Tokens, font and copy from `.claude/rules/ui.md` set up in `app/globals.css` and the root layout.
+  - Header ("Movie Picker") and footer (TMDB attribution) shared by both pages; `/` and `/result` exist with the headline and placeholders.
+  - Done when: the empty pages match the spacing, colours and type of the screenshots.
+
+- [ ] **T04 – TMDB client**
+  - Depends on: T01
+  - `lib/tmdb` (server-only): `searchMovies(query)` returning id, title, year, genres, overview, poster path, rating; Zod-validated.
+  - Tests with MSW for a normal result, an empty result and a TMDB error.
+
+- [ ] **T05 – AI proof of concept in `lib/ai`**
+  - Depends on: T01, T02
+  - `pickMovie(list)` using `generateObject` from the AI SDK with `@ai-sdk/groq` and a Zod schema `{ movieId, reason }`.
+  - The returned ID is checked against the list; retry once; fall back to the highest-rated movie.
+  - Tests cover the four cases in `.claude/rules/testing.md`.
+  - A short script or route Alex can run by hand to compare `openai/gpt-oss-120b` and `llama-3.3-70b-versatile` on the same list. Record the choice with `/adr`.
+
+## Phase 2 – Infrastructure and pipeline ("hello world" to production)
+
+- [ ] **T06 – Health endpoint and Dockerfile**
+  - Depends on: T01
+  - `/api/health` returns `{ status: "ok", version: <commit sha or "dev"> }`.
+  - `next.config` uses `output: "standalone"`. Multi-stage Dockerfile: install and build with Bun, run the standalone server with a small Node runtime image as a non-root user on port 3000.
+  - Done when: `docker build` works locally and `curl localhost:3000/api/health` answers inside the running container.
+
+- [ ] **T07 – Compose and Caddy**
+  - Depends on: T06
+  - `deploy/docker-compose.yml` with the app and Caddy, `restart: unless-stopped`, env from a server-side file outside the repo.
+  - `deploy/Caddyfile`: HTTP only for now (no domain). Site addresses are ports (`:80` for production, `:8080` for staging), not hostnames, so the site answers on both the Elastic IP and the EC2 public DNS name. Each port proxies to its own app container.
+  - Done when: `docker compose config` validates and the stack runs locally.
+
+- [ ] **T08 – Terraform and cloud-init**
+  - Depends on: –
+  - `infra/terraform/`: AWS provider with `region` and `profile` as variables; EC2 instance (Ubuntu LTS), security group (80 open, 8080 and 22 only from `my_ip`), Elastic IP, key pair from an existing public key; outputs the public IP.
+  - `infra/cloud-init/user-data.yaml`: installs Docker and the Compose plugin, creates a `deploy` user and `/srv/movie-picker`.
+  - State is local and gitignored. Claude only runs `fmt`, `validate` and, with permission, `plan`.
+  - Done when: `terraform validate` passes and the plan shows the expected resources.
+
+- [ ] **T09 – [Alex] Create the server**
+  - Depends on: T08
+  - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server.
+
+- [ ] **T10 – CI workflow**
+  - Depends on: T01
+  - `.github/workflows/ci.yml` on pull requests and pushes: install with Bun, lint, typecheck, test, build, and a gitleaks scan.
+
+- [ ] **T11 – Deploy workflow**
+  - Depends on: T06, T07, T10
+  - On push to `develop`: build the image, tag it with the commit SHA, push to GHCR, SSH to the server, pull and restart the staging stack, then check `/api/health`.
+  - On push to `main`: deploy the same image to production; if the health check fails, restart the previous tag.
+  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (GHCR uses `GITHUB_TOKEN`).
+
+- [ ] **T12 – [Alex] GitHub setup and first deploy**
+  - Depends on: T09, T11
+  - Add the Actions secrets, protect `main`, create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
+
+## Phase 3 – Core features
+
+- [ ] **T13 – `/api/search`**
+  - Depends on: T04
+  - Validates the query (2–100 characters), calls `searchMovies`, returns at most 6 results. Errors return a clear status and message.
+
+- [ ] **T14 – Search box with autocomplete**
+  - Depends on: T03, T13
+  - Debounced (~300 ms) search; suggestion list with Add / "On the list"; keyboard support (arrows, Enter, Escape); matches the pick-screen screenshot.
+
+- [ ] **T15 – Tonight's list**
+  - Depends on: T03
+  - Add and remove movies, numbered rows, "N of 10" counter, max 10, stored in `sessionStorage` and restored on reload; empty state.
+
+- [ ] **T16 – `/api/pick`**
+  - Depends on: T05
+  - Validates 2–10 movies, calls `pickMovie`, returns the chosen movie and reason. Basic per-IP rate limit (in memory).
+
+- [ ] **T17 – Pick button and answer page**
+  - Depends on: T14, T15, T16
+  - "Pick for us" disabled below two movies, loading state while waiting, then `/result` shows the poster, title, year, genres, "Why", "Also on the list", and the two buttons, as in the answer-screen screenshot. "Change the list" keeps the list; "New list" clears it.
+
+## Phase 4 – Polish and robustness
+
+- [ ] **T18 – Error states**
+  - Depends on: T17
+  - Friendly messages for TMDB down, Groq rate-limited, and network errors; nothing crashes to a blank page.
+
+- [ ] **T19 – Mobile and accessibility pass**
+  - Depends on: T17
+  - Check both pages at 375 px wide and with keyboard only; fix what fails the UI rules.
+
+- [ ] **T20 – Rollback test**
+  - Depends on: T12
+  - Deploy a deliberately broken health check to staging and confirm the workflow refuses it; document the result in the devlog.
+
+- [ ] **T21 – Optional: HTTPS on the IP address**
+  - Depends on: T12
+  - Let's Encrypt issues short-lived (6-day) certificates for IP addresses. Try Caddy with the `shortlived` ACME profile for the Elastic IP; keep HTTP if it doesn't work, and log what happened.
+
+- [ ] **T22 – Optional: where to stream in Sweden**
+  - Depends on: T17
+  - Show the picked movie's streaming services in Sweden from TMDB watch providers.
+
+## Phase 5 – Testing, documentation and video
+
+- [ ] **T23 – Full test with real users**
+  - Depends on: T19
+  - [Alex] Test with friends on real phones against production; Claude logs what they found and fixes bugs as new tasks.
+
+- [ ] **T24 – Report phases**
+  - Depends on: T23
+  - Use `/write-phase` for implementation, completion, problems and conclusion; Alex fills in every `[TODO: Alex]`.
+
+- [ ] **T25 – [Alex] Demo video**
+  - Depends on: T24
+  - Record the English demo video.
