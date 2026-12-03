@@ -24,7 +24,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Header ("Movie Picker") and footer (TMDB attribution) shared by both pages; `/` and `/result` exist with the headline and placeholders.
   - Done when: the empty pages match the spacing, colours and type of the screenshots.
 
-- [ ] **T04 – TMDB client**
+- [x] **T04 – TMDB client**
   - Depends on: T01
   - `lib/tmdb` (server-only): `searchMovies(query)` returning id, title, year, genres, overview, poster path, rating; Zod-validated.
   - Tests with MSW for a normal result, an empty result and a TMDB error.
