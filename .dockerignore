@@ -26,3 +26,4 @@ vitest.setup.ts
 *.md
 Dockerfile
 .dockerignore
+scripts

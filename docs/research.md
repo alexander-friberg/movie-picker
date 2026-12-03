@@ -38,7 +38,7 @@ Most information came from official documentation, because pricing, free tiers a
 - **Gemini is ruled out:** the [Gemini API terms](https://ai.google.dev/gemini-api/terms) only allow paid services for apps made available to users in the EEA, Switzerland or the UK. The free tier can therefore not be used for an app used in Sweden.
 - **Groq's free tier is enough:** limits are set per model. [openai/gpt-oss-120b allows 30 requests per minute, 1,000 per day and 8,000 tokens per minute](https://console.groq.com/docs/rate-limits.md). Each decision is one AI call, so that allows about 1,000 decisions a day. Tokens per minute is the limit that matters, so prompts must stay compact.
 - **Reliable AI output:** Groq's [Structured Outputs force answers to follow a JSON schema](https://console.groq.com/docs/structured-outputs.md), but strict mode only works on a few models (the gpt-oss models). The app still validates every answer itself.
-- **Provider independence:** the [Vercel AI SDK](https://ai-sdk.dev/providers/ai-sdk-providers/groq) has a Groq provider and a `generateObject` function that returns a typed object from a Zod schema. Changing AI provider becomes a one-line change.
+- **Provider independence:** the [Vercel AI SDK](https://ai-sdk.dev/providers/ai-sdk-providers/groq) has a Groq provider and structured output (`generateText` with `Output.object`) that returns a typed object from a Zod schema. Changing AI provider becomes a one-line change.
 - **AWS:** the app runs on my own AWS account. New customers get [$100 in credits, with up to $100 more](https://docs.aws.amazon.com/en_us/awsaccountbilling/latest/aboutv2/free-tier.html), and a [Free plan account expires after six months or when the credits run out](https://aws.amazon.com/free/terms). The course's "Level 3" deployment (Terraform creates an EC2 instance whose boot script clones the repo into `/srv` and serves it with Nginx) is the starting point for this project's deployment.
 - **Claude Code:** project instructions live in CLAUDE.md, with scoped rules in `.claude/rules/` ([memory docs](https://code.claude.com/docs/en/memory.md)). Reusable workflows are [skills](https://code.claude.com/docs/en/skills.md), and [hooks](https://code.claude.com/docs/en/hooks-guide.md) can auto-format after edits and block edits to protected files.
 
@@ -52,8 +52,8 @@ The app is one TypeScript project: Next.js serves both the UI and the server cod
 | Language | TypeScript (strict mode) | One typed language for frontend and backend; catches errors before runtime | Python, C# |
 | Framework | Next.js (App Router) | UI and server code in one project; server-side code keeps API keys off the client | React SPA + separate API (two projects to deploy) |
 | UI | React + Tailwind CSS | Fast, consistent styling; easy to make mobile-first | Plain CSS, a component library |
-| AI integration | Vercel AI SDK (`ai`, `@ai-sdk/groq`) | `generateObject` returns typed objects from a Zod schema; switching provider is a one-line change | Calling the Groq SDK directly |
-| AI provider | Groq (gpt-oss-120b or llama-3.3-70b, picked by testing) | Free tier, no credit card, rate-limit errors instead of charges | Gemini (free tier not allowed for EEA users), OpenAI / Claude API (paid), Bedrock (unclear if credits cover it) |
+| AI integration | Vercel AI SDK (`ai`, `@ai-sdk/groq`) | Structured output (`generateText` with `Output.object`) returns typed objects from a Zod schema; switching provider is a one-line change | Calling the Groq SDK directly |
+| AI provider | Groq (gpt-oss-120b, see ADR 0005) | Free tier, no credit card, rate-limit errors instead of charges | Gemini (free tier not allowed for EEA users), OpenAI / Claude API (paid), Bedrock (unclear if credits cover it) |
 | Validation | Zod | One schema validates AI output, form input and TMDB responses | Manual checks |
 | Movie data | TMDB API | Free for non-commercial use; title search for the autocomplete and details for each movie | OMDb (no streaming data), IMDb (strict terms) |
 | State | Browser sessionStorage, no database | The list only matters for the current session; no login, no rooms, nothing to store on the server | SQLite (only needed if results should be saved or shared later) |
@@ -185,7 +185,7 @@ The work is split into five phases, and each one ends with something that works.
    - [ ] Create the Next.js project with Bun (TypeScript, Tailwind), ESLint, Prettier and Vitest
    - [ ] Write CLAUDE.md, rules, skills and hooks; set up `docs/tasks.md` and `docs/devlog.md`
    - [ ] Get API keys for TMDB and Groq; store them in `.env.local`, which Git ignores
-   - [ ] Proof of concept: one TMDB title search and one `generateObject` call to Groq; compare gpt-oss-120b and llama-3.3-70b
+   - [ ] Proof of concept: one TMDB title search and one structured-output call to Groq; choose the Groq model (gpt-oss-120b; llama-3.3-70b was not available, see ADR 0005)
 2. **Infrastructure and pipeline (a "hello world" all the way to production)**
    - [ ] Dockerfile with Next.js standalone output; Compose file with the app and Caddy
    - [ ] Terraform for the EC2 instance, security group and Elastic IP; cloud-init installs Docker; a budget alert in AWS Budgets
@@ -195,7 +195,7 @@ The work is split into five phases, and each one ends with something that works.
 3. **Core features**
    - [ ] Search box with autocomplete: `/api/search` calls TMDB, with debounced typing
    - [ ] Movie list box: add and remove movies; keep the list in sessionStorage
-   - [ ] `/api/pick`: send the list to Groq with `generateObject` and a Zod schema (movie ID + reason)
+   - [ ] `/api/pick`: send the list to Groq with structured output and a Zod schema (movie ID + reason)
    - [ ] Check that the returned ID is on the list, then redirect to the answer page
    - [ ] Answer page: poster, title and the AI's reason
 4. **Polish and robustness**

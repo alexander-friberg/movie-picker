@@ -29,12 +29,12 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - `lib/tmdb` (server-only): `searchMovies(query)` returning id, title, year, genres, overview, poster path, rating; Zod-validated.
   - Tests with MSW for a normal result, an empty result and a TMDB error.
 
-- [ ] **T05 – AI proof of concept in `lib/ai`**
+- [x] **T05 – AI proof of concept in `lib/ai`**
   - Depends on: T01, T02
-  - `pickMovie(list)` using `generateObject` from the AI SDK with `@ai-sdk/groq` and a Zod schema `{ movieId, reason }`.
+  - `pickMovie(list)` using `generateText` with `Output.object` from the AI SDK (`generateObject` is deprecated since AI SDK 6) with `@ai-sdk/groq` and a Zod schema `{ movieId, reason }`.
   - The returned ID is checked against the list; retry once; fall back to the highest-rated movie.
   - Tests cover the four cases in `.claude/rules/testing.md`.
-  - A short script or route Alex can run by hand to compare `openai/gpt-oss-120b` and `llama-3.3-70b-versatile` on the same list. Record the choice with `/adr`.
+  - A short script Alex can run by hand to compare Groq models on the same list (`scripts/compare-models.ts`). Record the choice with `/adr`. (Planned against `llama-3.3-70b-versatile`, which Groq does not serve to this account; `openai/gpt-oss-120b` was chosen, see ADR 0005.)
 
 ## Phase 2 – Infrastructure and pipeline ("hello world" to production)
 

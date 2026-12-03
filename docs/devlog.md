@@ -43,3 +43,21 @@ Entry format:
 - **Cause:** The repo was set up before the code. The other changes are new Next.js 16.4 defaults.
 - **Solution:** Generated the app in a temporary folder and copied it in with `rsync --ignore-existing`, so no existing file was overwritten. The new defaults were kept. `AGENTS.md` is kept too, because `next dev` re-creates its managed block if it is removed; it only edits `AGENTS.md`, never `CLAUDE.md`.
 - **Lesson:** Scaffold in an empty folder and copy in when the repo already has docs.
+
+### 2026-12-03 – `generateObject` is deprecated in the AI SDK
+
+- **Phase:** implementation
+- **Task:** T05
+- **Problem:** The plan (research, T05) was to call `generateObject` from the AI SDK. The installed version is `ai` 7.0.188 with `@ai-sdk/groq` 4.0.90, and the SDK's 6.0 migration guide says: "`generateObject` and `streamObject` have been deprecated … They will be removed in a future version. Use `generateText` and `streamText` with an `output` setting instead." AI SDK 7 also renamed the `system` option to `instructions`.
+- **Cause:** The research was based on AI SDK 5 documentation. The API changed in version 6.
+- **Solution:** `pickMovie` uses `generateText({ output: Output.object({ schema }) })` with the same Zod schema, and `instructions` for the system prompt. Invalid output still throws `NoObjectGeneratedError`, so the retry-and-fallback logic is unchanged. The T05 text in `docs/tasks.md` and the four mentions in `docs/research.md` were updated. Verified with 18 MSW tests against Groq's chat completions endpoint.
+- **Lesson:** Check the installed library's own docs and migration guides (in `node_modules`) before following an API named in planning documents.
+
+### 2026-12-03 – `llama-3.3-70b-versatile` not available on Groq
+
+- **Phase:** implementation
+- **Task:** T05
+- **Problem:** The model comparison in `scripts/compare-models.ts` failed for every Llama run with "The model `llama-3.3-70b-versatile` does not exist or you do not have access to it." `openai/gpt-oss-120b` worked in the same run.
+- **Cause:** Groq does not serve this model to this account, although the research and the `@ai-sdk/groq` model list both name it. Whether it was retired or never available to the account is not known. The SDK's model list is not a reliable check of what is live.
+- **Solution:** Chose `openai/gpt-oss-120b` without a head-to-head comparison: 3 of 3 valid first answers, 820–1,414 ms (ADR 0005). Removed Llama from the script; other models can be added to its `MODELS` list to compare later.
+- **Lesson:** Check which models the provider serves right now (the Groq console) before planning a comparison around a specific model.
