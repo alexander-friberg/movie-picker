@@ -44,7 +44,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - `next.config` uses `output: "standalone"`. Multi-stage Dockerfile: install and build with Bun, run the standalone server with a small Node runtime image as a non-root user on port 3000.
   - Done when: `docker build` works locally and `curl localhost:3000/api/health` answers inside the running container.
 
-- [ ] **T07 – Compose and Caddy**
+- [x] **T07 – Compose and Caddy**
   - Depends on: T06
   - `deploy/docker-compose.yml` with the app and Caddy, `restart: unless-stopped`, env from a server-side file outside the repo.
   - `deploy/Caddyfile`: HTTP only for now (no domain). Site addresses are ports (`:80` for production, `:8080` for staging), not hostnames, so the site answers on both the Elastic IP and the EC2 public DNS name. Each port proxies to its own app container.

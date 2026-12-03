@@ -1,0 +1,13 @@
+# Reverse proxy for the server (ADR 0004).
+# Site addresses are ports, not hostnames, so the site answers on the Elastic IP
+# and on the EC2 public DNS name. Plain HTTP for now; HTTPS on the IP is task T21.
+
+# Production
+:80 {
+	reverse_proxy app-production:3000
+}
+
+# Staging (the security group only opens 8080 to Alex's IP)
+:8080 {
+	reverse_proxy app-staging:3000
+}

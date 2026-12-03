@@ -1,0 +1,66 @@
+# Production and staging on one server, behind Caddy (ADR 0002, ADR 0004).
+#
+# Variables (set by the deploy workflow, T11):
+#   APP_IMAGE        image without tag, e.g. ghcr.io/<owner>/movie-picker
+#   PRODUCTION_TAG   commit SHA running in production
+#   STAGING_TAG      commit SHA running in staging
+#   ENV_DIR          folder with production.env and staging.env (default /srv/movie-picker)
+#
+# Compose checks the variables for the whole file on every command, so all of
+# APP_IMAGE, PRODUCTION_TAG and STAGING_TAG must be set even when only one
+# service is named. Deploy one environment without touching the other:
+#   APP_IMAGE=... PRODUCTION_TAG=<running sha> STAGING_TAG=<new sha> \
+#     docker compose up -d app-staging
+#
+# Never run a plain `docker compose config` in CI: it prints the env_file
+# values (the API keys). Use `config --quiet`.
+
+name: movie-picker
+
+x-app: &app
+  restart: unless-stopped
+  healthcheck:
+    # The slim Node image has no curl; use Node's own fetch.
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+    interval: 30s
+    timeout: 5s
+    start_period: 10s
+    retries: 3
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  app-production:
+    <<: *app
+    image: ${APP_IMAGE:?set APP_IMAGE}:${PRODUCTION_TAG:?set PRODUCTION_TAG}
+    env_file: ${ENV_DIR:-/srv/movie-picker}/production.env
+
+  app-staging:
+    <<: *app
+    image: ${APP_IMAGE:?set APP_IMAGE}:${STAGING_TAG:?set STAGING_TAG}
+    env_file: ${ENV_DIR:-/srv/movie-picker}/staging.env
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # No depends_on: Caddy finds the apps when a request comes in, and
+    # `up -d caddy` must not restart the apps.
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
