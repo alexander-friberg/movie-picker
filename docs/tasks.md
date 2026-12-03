@@ -18,7 +18,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T01
   - Create TMDB and Groq accounts; put both keys in `.env.local`. Claude never reads this file.
 
-- [ ] **T03 – Design tokens and layout shell**
+- [x] **T03 – Design tokens and layout shell**
   - Depends on: T01
   - Tokens, font and copy from `.claude/rules/ui.md` set up in `app/globals.css` and the root layout.
   - Header ("Movie Picker") and footer (TMDB attribution) shared by both pages; `/` and `/result` exist with the headline and placeholders.
