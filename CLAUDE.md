@@ -63,6 +63,7 @@ docs/                  # research, tasks, devlog, decisions, report phases
 - The task's acceptance criteria in `docs/tasks.md` are met, and its box is ticked.
 - Any problem hit along the way is logged in `docs/devlog.md` (use `/log-problem`).
 - Changes are staged with `git add`, and a Conventional Commit message is suggested.
+- The `reviewer` agent has reviewed the staged diff before handing off, and its findings are fixed or reported.
 
 ## Working agreement
 
