@@ -14,7 +14,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - `.env.example` lists `TMDB_API_KEY` and `GROQ_API_KEY` with empty values.
   - Done when: `bun run lint`, `typecheck`, `test` (one placeholder test) and `build` all pass.
 
-- [ ] **T02 – [Alex] API keys**
+- [x] **T02 – [Alex] API keys**
   - Depends on: T01
   - Create TMDB and Groq accounts; put both keys in `.env.local`. Claude never reads this file.
 
@@ -38,7 +38,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 ## Phase 2 – Infrastructure and pipeline ("hello world" to production)
 
-- [ ] **T06 – Health endpoint and Dockerfile**
+- [x] **T06 – Health endpoint and Dockerfile**
   - Depends on: T01
   - `/api/health` returns `{ status: "ok", version: <commit sha or "dev"> }`.
   - `next.config` uses `output: "standalone"`. Multi-stage Dockerfile: install and build with Bun, run the standalone server with a small Node runtime image as a non-root user on port 3000.

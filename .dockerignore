@@ -1,0 +1,28 @@
+# Secrets: never in the build context, so never in an image layer.
+# Patterns are anchored to the context root, so **/ is needed to match in any folder.
+**/.env*
+**/*.tfstate*
+**/*.tfvars
+**/*.pem
+
+# Rebuilt inside the image
+node_modules
+.next
+tsconfig.tsbuildinfo
+
+# Not needed to build or run the app
+.git
+.github
+.claude
+docs
+infra
+deploy
+coverage
+mocks
+**/*.test.ts
+**/*.test.tsx
+vitest.config.mts
+vitest.setup.ts
+*.md
+Dockerfile
+.dockerignore
