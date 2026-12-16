@@ -74,18 +74,21 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Production: if the health check fails, restart the previous tag and exit with an error. Staging: exit with an error.
   - Done when: tested locally against the Compose stack: a good deploy, a broken image that rolls production back, and a broken staging deploy.
 
-- [ ] **T11b – Deploy workflow**
+- [x] **T11b – Deploy workflow**
   - Depends on: T08, T10, T11a
   - `.github/workflows/deploy.yml` on push to `develop` and `main`. CI (`ci.yml`, called as a reusable workflow) must pass first.
   - `develop`: build the image, tag it with the commit SHA and `tree-<tree hash>`, push to GHCR, deploy to staging.
   - `main`: find the image by the commit's tree hash and add the `main` SHA as a tag without rebuilding (the same image as staging), then deploy to production. No matching image means it never ran on staging: fail.
   - SSH access: Terraform adds a GitHub OIDC role that may only add and remove rules on the server's security group. The workflow opens port 22 to the runner's IP during the deploy and always closes it.
-  - The workflow copies `docker-compose.yml`, `Caddyfile` and `deploy.sh` to the server, logs in to GHCR with `GITHUB_TOKEN` for the pull, and runs `deploy.sh`.
-  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variable `AWS_DEPLOY_ROLE_ARN` (GHCR uses `GITHUB_TOKEN`).
+  - The workflow logs in to GHCR on the server with `GITHUB_TOKEN` for the pull and runs `deploy.sh`. `docker-compose.yml`, `Caddyfile` and `deploy.sh` are shared by both environments, so only production deploys copy them to the server (staging only when they are missing).
+  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variables `AWS_DEPLOY_ROLE_ARN` and `DEPLOY_SECURITY_GROUP_ID` (both `terraform output`; GHCR uses `GITHUB_TOKEN`).
 
 - [ ] **T12 – [Alex] GitHub setup and first deploy**
   - Depends on: T09, T11b
-  - Add the Actions secrets, protect `main`, create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
+  - Add the Actions secrets and variables, protect `main` (required check: `checks` from CI), create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
+  - On the server, check `docker compose version` supports `up --pull missing` (deploy.sh needs it).
+  - `DEPLOY_HOST` must be the Elastic IP, the same address the `DEPLOY_KNOWN_HOSTS` line was scanned with; the DNS name would fail the host key check.
+  - The first deploy is the first real test of T11b: log any fixes in the devlog. If the first "Open SSH" fails with AccessDenied naming `security-group-rule`, the IAM policy also needs that resource type.
 
 ## Phase 3 – Core features
 

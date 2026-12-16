@@ -88,3 +88,21 @@ Entry format:
 - **Cause:** `.claude/hooks/guard-bash.sh` matches patterns anywhere in the command string, so it cannot tell running a command from writing its name.
 - **Solution:** Made the same edits with the Edit tool, which the Bash hook does not check. The hook was not changed or worked around.
 - **Lesson:** Edit documentation with the file tools, not with shell scripts. A guard that matches plain text gives false positives, but blocking too much is the safe direction for these rules.
+
+### 2026-12-16 – Races between staging and production deploys on one server
+
+- **Phase:** implementation
+- **Task:** T11b
+- **Problem:** The reviewer found three ways that deploys running at the same time could break each other. Pushes to `develop` and `main` deploy in separate concurrency groups, so both can run at once.
+  1. A production deploy copied `deploy.sh` and `docker-compose.yml` onto the server while a staging deploy was running that same `deploy.sh`. Bash reads a script as it runs, so staging could run a mix of old and new code.
+  2. Both deploys logged in to GHCR as the same `deploy` user. The first one to finish ran `docker logout` and could make the other one's image pull fail.
+  3. A GitHub concurrency group allows only one waiting run, and a newer run replaces it, even with `cancel-in-progress: false`. With CI in a shared group per branch, the middle one of three quick pushes would never run CI or gitleaks.
+- **Cause:** Two environments share one server, one user and one set of deploy files. A single concurrency group for both branches was no fix either, because a newer `develop` run would replace a waiting `main` run.
+- **Solution:**
+  1. The file copy now runs on the server under `deploy.sh`'s `flock`. `deploy.sh` and the compose file are replaced with a new file plus `mv`. The Caddyfile is still copied onto the old file, because Caddy's single-file mount follows the inode.
+  2. Each deploy logs in with its own temporary `DOCKER_CONFIG` folder, which is deleted afterwards.
+  3. CI runs for pushes get a group per run ID.
+
+  Checked by running the copy and login scripts locally with stand-ins for `ssh` and `scp`. Nothing has run on GitHub yet; the first real run is T12.
+
+- **Lesson:** On a shared server, list everything the two environments share (files, users, credentials, locks) and check what happens when both deploy at the same time.

@@ -1,20 +1,21 @@
-# CI (T10): runs on every pull request and on pushes to develop and main.
+# CI (T10): runs on every pull request. Pushes to develop and main run it
+# through the deploy workflow (workflow_call), which deploys only if it passes.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [develop, main]
+  workflow_call:
 
 permissions:
   contents: read
   pull-requests: read # gitleaks lists the PR's commits
 
-# A new push to a PR cancels its older run. Pushes to develop and main are
-# never cancelled: gitleaks scans only each push's own commits, so a cancelled
-# run would leave those commits unscanned.
+# A new push to a PR cancels its older run. Pushes get a group of their own
+# (the run ID): GitHub also cancels a run that is still waiting in a group when
+# a newer one arrives, and gitleaks scans only each push's own commits, so a
+# skipped run would leave those commits unscanned.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
