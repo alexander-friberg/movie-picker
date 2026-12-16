@@ -1,5 +1,6 @@
 import { clientIp, createRateLimiter } from "@/lib/rate-limit";
 import type { ApiError } from "@/lib/schemas/api";
+import type { Movie } from "@/lib/schemas/movie";
 import {
   SEARCH_RESULT_LIMIT,
   searchQuerySchema,
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
   try {
     const movies = await searchMovies(query.data);
     return Response.json({
-      results: movies.slice(0, SEARCH_RESULT_LIMIT),
+      results: ratedFirst(movies).slice(0, SEARCH_RESULT_LIMIT),
     } satisfies SearchResponse);
   } catch (error) {
     // The cause goes to the server log (docker logs); the user gets a short message.
@@ -70,6 +71,18 @@ export async function GET(request: Request) {
     }
     return errorResponse(502, FAILED);
   }
+}
+
+/**
+ * Movies nobody has rated (often obscure shorts) go after the rest, keeping
+ * TMDB's order within each group. They are kept, so a new release without
+ * votes yet still shows up when nothing else matches.
+ */
+function ratedFirst(movies: Movie[]): Movie[] {
+  return [
+    ...movies.filter((movie) => movie.rating > 0),
+    ...movies.filter((movie) => movie.rating === 0),
+  ];
 }
 
 function describe(error: unknown): string {

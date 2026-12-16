@@ -66,6 +66,38 @@ describe("GET /api/search", () => {
     });
   });
 
+  it("puts movies nobody has rated after the rest, before keeping the first 6", async () => {
+    const unrated = (id: number) => ({ ...tmdbMovie(id), vote_average: 0 });
+    tmdbReplies(() =>
+      HttpResponse.json({
+        results: [
+          unrated(1),
+          tmdbMovie(2),
+          unrated(3),
+          ...[4, 5, 6, 7, 8].map((id) => tmdbMovie(id)),
+        ],
+      }),
+    );
+
+    const response = await search("movie");
+
+    const body = await response.json();
+    expect(body.results.map((movie: { id: number }) => movie.id)).toEqual([
+      2, 4, 5, 6, 7, 8,
+    ]);
+  });
+
+  it("still returns unrated movies when nothing else matches", async () => {
+    tmdbReplies(() =>
+      HttpResponse.json({ results: [{ ...tmdbMovie(1), vote_average: 0 }] }),
+    );
+
+    const response = await search("movie");
+
+    const body = await response.json();
+    expect(body.results).toHaveLength(1);
+  });
+
   it("sends the trimmed query to TMDB", async () => {
     let sent: string | null = null;
     tmdbReplies(({ request }) => {

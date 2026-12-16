@@ -96,8 +96,9 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T04
   - Validates the query (2–100 characters), calls `searchMovies`, returns at most 6 results. Errors return a clear status and message.
   - Rate limited per IP (30 searches per 10 s, in memory, `lib/rate-limit.ts`); over the limit answers 429 with `Retry-After`. T16 reuses the limiter for `/api/pick`.
+  - Movies with a 0 rating (nobody has voted) are put after the rest before the 6 are taken (added in T14).
 
-- [ ] **T14 – Search box with autocomplete**
+- [x] **T14 – Search box with autocomplete**
   - Depends on: T03, T13
   - Debounced (~300 ms) search; suggestion list with Add / "On the list"; keyboard support (arrows, Enter, Escape); matches the pick-screen screenshot.
 
