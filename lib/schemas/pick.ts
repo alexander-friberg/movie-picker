@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LIST_MAX } from "./list";
-import { movieSchema, type Movie } from "./movie";
+import { movieSchema } from "./movie";
 
 export const PICK_MIN_MOVIES = 2;
 
@@ -32,4 +32,8 @@ export const pickRequestSchema = z.object({
 });
 
 /** 200 response of POST /api/pick: the chosen movie from the list, and why. */
-export type PickResponse = { movie: Movie; reason: string };
+export const pickResponseSchema = z.object({
+  movie: movieSchema,
+  reason: z.string().min(1),
+});
+export type PickResponse = z.infer<typeof pickResponseSchema>;

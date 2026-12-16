@@ -142,3 +142,12 @@ Entry format:
 - **Cause:** `pickMovie` calls `generateText` with `maxRetries: 2`. The AI SDK retries a 500 with exponential backoff (about 2 s, then 4 s), so the mocked failure took about 6 s before the route could answer.
 - **Solution:** The mocked 500 response sends a `retry-after-ms: 1` header, as the 429 tests already did. The SDK honours it, so the retries run at once. The route itself is unchanged: in production the backoff is wanted, and the 25 s timeout still caps the wait.
 - **Lesson:** Any mocked Groq error that the SDK retries needs `retry-after-ms` in tests, not only 429s.
+
+### 2026-12-16 – Next.js keeps visited pages mounted but hidden
+
+- **Phase:** implementation
+- **Task:** T17
+- **Problem:** The reviewer found that pressing Back after "New list" would show `/result` as an empty page instead of going to the pick screen. Similar old state could show on the pick screen after coming back from `/result` (the button stuck on "Picking…", an old error message).
+- **Cause:** With `cacheComponents: true`, Next.js 16 wraps recent routes in React `<Activity>`: a page you leave is hidden, not unmounted, and its state and refs survive. `/result` kept a `leaving` flag set to `true`, so its "nothing saved → go to /" redirect was skipped when Back showed it again. Hiding a page does run its effect cleanups, and showing it runs the effects again.
+- **Solution:** State that must not survive a hide is reset in an effect cleanup (the `leaving` flag in `PickResult`; `picking` and the error in `PickButton`). Tests render the components inside `<Activity>`, switch it to hidden and back, and check the result. Removing either reset makes those tests fail.
+- **Lesson:** With `cacheComponents`, "leaving a page" no longer means unmount. Any state that describes a moment (loading, leaving, an error) needs a reset when the page is hidden.

@@ -110,7 +110,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T05
   - Validates 2–10 movies, calls `pickMovie`, returns the chosen movie and reason. Basic per-IP rate limit (in memory).
 
-- [ ] **T17 – Pick button and answer page**
+- [x] **T17 – Pick button and answer page**
   - Depends on: T14, T15, T16
   - "Pick for us" disabled below two movies, loading state while waiting, then `/result` shows the poster, title, year, genres, "Why", "Also on the list", and the two buttons, as in the answer-screen screenshot. "Change the list" keeps the list; "New list" clears it.
 
