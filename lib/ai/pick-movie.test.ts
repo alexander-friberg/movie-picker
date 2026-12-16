@@ -4,7 +4,12 @@ import { APICallError } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/mocks/server";
 import type { Movie } from "@/lib/schemas/movie";
-import { AiRateLimitError, FALLBACK_REASON, pickMovie } from "./pick-movie";
+import {
+  AiConfigError,
+  AiRateLimitError,
+  FALLBACK_REASON,
+  pickMovie,
+} from "./pick-movie";
 import { OVERVIEW_MAX_CHARS } from "./prompts";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -294,6 +299,19 @@ describe("pickMovie", () => {
   it("throws a clear error when the Groq key is not set", async () => {
     vi.stubEnv("GROQ_API_KEY", "");
 
+    await expect(pickMovie(list)).rejects.toThrow(AiConfigError);
     await expect(pickMovie(list)).rejects.toThrow("GROQ_API_KEY is not set");
+  });
+
+  it("stops when the caller aborts, without falling back", async () => {
+    const groq = groqReplies(answer(knivesOut.id));
+    const signal = AbortSignal.abort(
+      new DOMException("The operation timed out.", "TimeoutError"),
+    );
+
+    await expect(pickMovie(list, { signal })).rejects.toThrow(
+      "The operation timed out.",
+    );
+    expect(groq.calls()).toBe(0);
   });
 });

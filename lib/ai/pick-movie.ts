@@ -25,6 +25,14 @@ export class AiRateLimitError extends Error {
   }
 }
 
+/** GROQ_API_KEY is missing from the server's environment. */
+export class AiConfigError extends Error {
+  constructor() {
+    super("GROQ_API_KEY is not set");
+    this.name = "AiConfigError";
+  }
+}
+
 export type Pick = { movieId: number; reason: string };
 
 /** Why an answer was not usable and is being retried (or replaced by the fallback). */
@@ -35,6 +43,8 @@ export type PickMovieOptions = {
   model?: string;
   /** Called for each unusable answer. Used by scripts/compare-models.ts. */
   onInvalidAnswer?: (why: InvalidAnswer) => void;
+  /** Aborts the AI call, e.g. on a timeout in /api/pick. */
+  signal?: AbortSignal;
 };
 
 const pickSchema = z.object({
@@ -49,6 +59,16 @@ const pickSchema = z.object({
     .max(600)
     .describe("Two or three short sentences, written to the group"),
 });
+
+/**
+ * HTTP status of the Groq response behind an error from pickMovie, if there
+ * was one (e.g. 401 for a wrong key). Lets callers tell errors apart without
+ * importing the AI SDK themselves (CLAUDE.md rule 1).
+ */
+export function aiProviderStatus(error: unknown): number | undefined {
+  const last = RetryError.isInstance(error) ? error.lastError : error;
+  return APICallError.isInstance(last) ? last.statusCode : undefined;
+}
 
 function isRateLimit(error: unknown): boolean {
   const last = RetryError.isInstance(error) ? error.lastError : error;
@@ -86,6 +106,7 @@ function groqOptions(model: string): GroqLanguageModelChatOptions {
  * that the highest-rated movie on the list is returned.
  *
  * Throws:
+ * - AiConfigError when GROQ_API_KEY is not set
  * - AiRateLimitError when Groq still answers 429 after the SDK's retries.
  *   The SDK honours Groq's retry-after header (under 60 s), so this can take
  *   a while; the /api/pick route decides on a timeout (T16).
@@ -101,7 +122,7 @@ export async function pickMovie(
   }
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
-    throw new Error("GROQ_API_KEY is not set");
+    throw new AiConfigError();
   }
 
   const model = options.model ?? DEFAULT_MODEL;
@@ -117,6 +138,7 @@ export async function pickMovie(
         output: Output.object({ schema: pickSchema }),
         providerOptions: { groq: groqOptions(model) },
         maxRetries: 2,
+        abortSignal: options.signal,
       });
       if (allowedIds.has(output.movieId)) {
         return output;

@@ -106,7 +106,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T03
   - Add and remove movies, numbered rows, "N of 10" counter, max 10, stored in `sessionStorage` and restored on reload; empty state.
 
-- [ ] **T16 – `/api/pick`**
+- [x] **T16 – `/api/pick`**
   - Depends on: T05
   - Validates 2–10 movies, calls `pickMovie`, returns the chosen movie and reason. Basic per-IP rate limit (in memory).
 

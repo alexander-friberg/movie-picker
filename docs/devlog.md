@@ -133,3 +133,12 @@ Entry format:
 - **Cause:** `.claude/hooks/format.sh` runs `eslint --fix` after every edit. The variable was declared in one edit and only reassigned in the next, so between the two edits ESLint's `prefer-const` rule saw a `let` that was never reassigned and changed it to `const`.
 - **Solution:** Changed it back to `let`. Lint and typecheck pass.
 - **Lesson:** With an auto-fixing hook, make an edit that declares a variable and the edit that reassigns it in one step, or check the file after a series of edits.
+
+### 2026-12-16 – A route test for Groq 500 timed out after 5 s
+
+- **Phase:** implementation
+- **Task:** T16
+- **Problem:** The test "answers 502 when Groq fails" failed with "TestTimeoutError: Test timed out in 5000ms".
+- **Cause:** `pickMovie` calls `generateText` with `maxRetries: 2`. The AI SDK retries a 500 with exponential backoff (about 2 s, then 4 s), so the mocked failure took about 6 s before the route could answer.
+- **Solution:** The mocked 500 response sends a `retry-after-ms: 1` header, as the 429 tests already did. The SDK honours it, so the retries run at once. The route itself is unchanged: in production the backoff is wanted, and the 25 s timeout still caps the wait.
+- **Lesson:** Any mocked Groq error that the SDK retries needs `retry-after-ms` in tests, not only 429s.
