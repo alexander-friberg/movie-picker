@@ -59,20 +59,32 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 - [ ] **T09 – [Alex] Create the server**
   - Depends on: T08
-  - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server.
+  - Generate the CI deploy key (`ssh-keygen -t ed25519 -f ~/.ssh/movie-picker-deploy`) before `terraform apply`.
+  - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server (owned by `deploy`, mode 0600, with `sudo install`).
+  - Save the server's host key for `DEPLOY_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <elastic-ip>`, run from my own machine.
 
 - [x] **T10 – CI workflow**
   - Depends on: T01
   - `.github/workflows/ci.yml` on pull requests and pushes: install with Bun, lint, typecheck, test, build, and a gitleaks scan.
 
-- [ ] **T11 – Deploy workflow**
-  - Depends on: T06, T07, T10
-  - On push to `develop`: build the image, tag it with the commit SHA, push to GHCR, SSH to the server, pull and restart the staging stack, then check `/api/health`.
-  - On push to `main`: deploy the same image to production; if the health check fails, restart the previous tag.
-  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (GHCR uses `GITHUB_TOKEN`).
+- [x] **T11a – Server deploy script**
+  - Depends on: T06, T07
+  - `deploy/deploy.sh staging|production <tag>`: starts that environment's container with the new tag, then checks `/api/health` through Caddy (status `ok` and the image's own version) for up to 60 s.
+  - The last healthy tag of each environment is kept in `/srv/movie-picker/<env>.tag`, because Compose needs both tags on every command.
+  - Production: if the health check fails, restart the previous tag and exit with an error. Staging: exit with an error.
+  - Done when: tested locally against the Compose stack: a good deploy, a broken image that rolls production back, and a broken staging deploy.
+
+- [ ] **T11b – Deploy workflow**
+  - Depends on: T08, T10, T11a
+  - `.github/workflows/deploy.yml` on push to `develop` and `main`. CI (`ci.yml`, called as a reusable workflow) must pass first.
+  - `develop`: build the image, tag it with the commit SHA and `tree-<tree hash>`, push to GHCR, deploy to staging.
+  - `main`: find the image by the commit's tree hash and add the `main` SHA as a tag without rebuilding (the same image as staging), then deploy to production. No matching image means it never ran on staging: fail.
+  - SSH access: Terraform adds a GitHub OIDC role that may only add and remove rules on the server's security group. The workflow opens port 22 to the runner's IP during the deploy and always closes it.
+  - The workflow copies `docker-compose.yml`, `Caddyfile` and `deploy.sh` to the server, logs in to GHCR with `GITHUB_TOKEN` for the pull, and runs `deploy.sh`.
+  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variable `AWS_DEPLOY_ROLE_ARN` (GHCR uses `GITHUB_TOKEN`).
 
 - [ ] **T12 – [Alex] GitHub setup and first deploy**
-  - Depends on: T09, T11
+  - Depends on: T09, T11b
   - Add the Actions secrets, protect `main`, create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
 
 ## Phase 3 – Core features

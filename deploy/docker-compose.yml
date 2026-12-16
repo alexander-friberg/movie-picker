@@ -1,6 +1,6 @@
 # Production and staging on one server, behind Caddy (ADR 0002, ADR 0004).
 #
-# Variables (set by the deploy workflow, T11):
+# Variables (set by deploy.sh, which the deploy workflow runs):
 #   APP_IMAGE        image without tag, e.g. ghcr.io/<owner>/movie-picker
 #   PRODUCTION_TAG   commit SHA running in production
 #   STAGING_TAG      commit SHA running in staging
@@ -54,6 +54,8 @@ services:
       - "80:80"
       - "8080:8080"
     volumes:
+      # A single-file mount follows the file's inode: update the Caddyfile in
+      # place (cp onto it), not by replacing it, or Caddy keeps the old one.
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config

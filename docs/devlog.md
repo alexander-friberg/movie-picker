@@ -79,3 +79,12 @@ Entry format:
 - **Cause:** Creating the group outside the package that owns it.
 - **Solution:** Removed `groups:` from the cloud-config. `runcmd` runs after packages are installed, so it now runs `usermod -aG docker deploy` once the package has created the group itself. Still to check on the real server in T09: `id deploy` lists `docker`.
 - **Lesson:** Let the package that owns a system group create it, and add users to it afterwards.
+
+### 2026-12-16 – The Bash guard hook blocks text that only mentions a blocked command
+
+- **Phase:** implementation
+- **Task:** T11a
+- **Problem:** Two commands that only wrote text were blocked. A Python script that edited `docs/tasks.md` was blocked with "Blocked: terraform apply/destroy is run by Alex only." It ran no Terraform; it wrote the words "terraform apply" into the T09 text. A heredoc that appended this entry was blocked with "commands may not touch .env files", because the text mentioned `.env`.
+- **Cause:** `.claude/hooks/guard-bash.sh` matches patterns anywhere in the command string, so it cannot tell running a command from writing its name.
+- **Solution:** Made the same edits with the Edit tool, which the Bash hook does not check. The hook was not changed or worked around.
+- **Lesson:** Edit documentation with the file tools, not with shell scripts. A guard that matches plain text gives false positives, but blocking too much is the safe direction for these rules.
