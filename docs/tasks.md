@@ -57,7 +57,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - State is local and gitignored. Claude only runs `fmt`, `validate` and, with permission, `plan`.
   - Done when: `terraform validate` passes and the plan shows the expected resources.
 
-- [ ] **T09 – [Alex] Create the server**
+- [x] **T09 – [Alex] Create the server**
   - Depends on: T08
   - Generate the CI deploy key (`ssh-keygen -t ed25519 -f ~/.ssh/movie-picker-deploy`) before `terraform apply`.
   - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server (owned by `deploy`, mode 0600, with `sudo install`).
@@ -83,7 +83,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - The workflow logs in to GHCR on the server with `GITHUB_TOKEN` for the pull and runs `deploy.sh`. `docker-compose.yml`, `Caddyfile` and `deploy.sh` are shared by both environments, so only production deploys copy them to the server (staging only when they are missing).
   - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variables `AWS_DEPLOY_ROLE_ARN` and `DEPLOY_SECURITY_GROUP_ID` (both `terraform output`; GHCR uses `GITHUB_TOKEN`).
 
-- [ ] **T12 – [Alex] GitHub setup and first deploy**
+- [x] **T12 – [Alex] GitHub setup and first deploy**
   - Depends on: T09, T11b
   - Add the Actions secrets and variables, protect `main` (required check: `checks` from CI), create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
   - On the server, check `docker compose version` supports `up --pull missing` (deploy.sh needs it).
@@ -92,9 +92,10 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 ## Phase 3 – Core features
 
-- [ ] **T13 – `/api/search`**
+- [x] **T13 – `/api/search`**
   - Depends on: T04
   - Validates the query (2–100 characters), calls `searchMovies`, returns at most 6 results. Errors return a clear status and message.
+  - Rate limited per IP (30 searches per 10 s, in memory, `lib/rate-limit.ts`); over the limit answers 429 with `Retry-After`. T16 reuses the limiter for `/api/pick`.
 
 - [ ] **T14 – Search box with autocomplete**
   - Depends on: T03, T13

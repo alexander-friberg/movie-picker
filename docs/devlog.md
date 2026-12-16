@@ -115,3 +115,12 @@ Entry format:
 - **Cause:** The role's trust policy expected the subject `repo:alexander-friberg/movie-picker:ref:refs/heads/develop`. This repository sends GitHub's immutable subject, which adds the numeric owner and repository IDs: `repo:alexander-friberg@293920356/movie-picker@1481882067:ref:refs/heads/develop`. `gh api repos/alexander-friberg/movie-picker/actions/oidc/customization/sub` shows `"use_immutable_subject": true` and the prefix.
 - **Solution:** Replaced the `github_repo` variable with `github_subject_prefix`, which holds the immutable prefix, and used it for both branches in the trust policy. `terraform plan` shows one in-place change to the role. The immutable format was kept, because a deleted and re-created repository with the same name can't use the role. Not yet confirmed: the change still has to be applied and the deploy re-run.
 - **Lesson:** Check the provider's actual token format (here the `sub` claim) before writing a trust policy from examples.
+
+### 2026-12-16 – Confirmed: first deploys to staging and production
+
+- **Phase:** implementation
+- **Task:** T12
+- **Problem:** The previous entry's fix was not yet confirmed by a deploy.
+- **Cause:** –
+- **Solution:** After `terraform apply` updated the role, the deploy runs for `develop` and `main` both passed. `/api/health` on port 80 (production) and port 8080 (staging) both answer `{"status":"ok","version":"ee3e738af649096dc2d89407ada63c537281b5cf"}`, the same version, so production runs the image built and tested on staging. The pages and their CSS, JavaScript and font files answer 200.
+- **Lesson:** –
