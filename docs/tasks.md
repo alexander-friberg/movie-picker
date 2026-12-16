@@ -50,7 +50,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - `deploy/Caddyfile`: HTTP only for now (no domain). Site addresses are ports (`:80` for production, `:8080` for staging), not hostnames, so the site answers on both the Elastic IP and the EC2 public DNS name. Each port proxies to its own app container.
   - Done when: `docker compose config` validates and the stack runs locally.
 
-- [ ] **T08 – Terraform and cloud-init**
+- [x] **T08 – Terraform and cloud-init**
   - Depends on: –
   - `infra/terraform/`: AWS provider with `region` and `profile` as variables; EC2 instance (Ubuntu LTS), security group (80 open, 8080 and 22 only from `my_ip`), Elastic IP, key pair from an existing public key; outputs the public IP.
   - `infra/cloud-init/user-data.yaml`: installs Docker and the Compose plugin, creates a `deploy` user and `/srv/movie-picker`.

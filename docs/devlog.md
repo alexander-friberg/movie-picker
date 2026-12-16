@@ -61,3 +61,21 @@ Entry format:
 - **Cause:** Groq does not serve this model to this account, although the research and the `@ai-sdk/groq` model list both name it. Whether it was retired or never available to the account is not known. The SDK's model list is not a reliable check of what is live.
 - **Solution:** Chose `openai/gpt-oss-120b` without a head-to-head comparison: 3 of 3 valid first answers, 820–1,414 ms (ADR 0005). Removed Llama from the script; other models can be added to its `MODELS` list to compare later.
 - **Lesson:** Check which models the provider serves right now (the Groq console) before planning a comparison around a specific model.
+
+### 2026-12-16 – cloud-init creates users before packages are installed
+
+- **Phase:** implementation
+- **Task:** T08
+- **Problem:** The `deploy` user in `infra/cloud-init/user-data.yaml` must be in the `docker` group, but the `docker` group is only created when the `docker.io` package is installed.
+- **Cause:** cloud-init runs the `users` module before the `packages` module, so the group would not exist yet when the user is created.
+- **Solution:** Declared `groups: [docker]` at the top level of the cloud-config, so cloud-init creates the group first. The `docker.io` package reuses a group that already exists. Not yet tested on a real instance; check `id deploy` on the server in T09.
+- **Lesson:** Check the order of cloud-init modules when one step depends on what another step creates.
+
+### 2026-12-16 – Correction: the docker group is added in `runcmd` instead
+
+- **Phase:** implementation
+- **Task:** T08
+- **Problem:** The reviewer found that the fix in the previous entry could break the Docker install. cloud-init's `groups:` runs a plain `groupadd docker`, which creates a normal group (GID 1000 or higher). The `docker.io` package later runs `addgroup --system docker`, and some `adduser` versions fail on an existing non-system group, which would stop the install. The previous entry's cause was also not quite right: recent cloud-init creates a missing group listed under a user anyway.
+- **Cause:** Creating the group outside the package that owns it.
+- **Solution:** Removed `groups:` from the cloud-config. `runcmd` runs after packages are installed, so it now runs `usermod -aG docker deploy` once the package has created the group itself. Still to check on the real server in T09: `id deploy` lists `docker`.
+- **Lesson:** Let the package that owns a system group create it, and add users to it afterwards.

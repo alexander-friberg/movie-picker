@@ -94,7 +94,7 @@ Terraform creates the server, cloud-init prepares it, and GitHub Actions ships a
 
 | Layer | Tool | What it does |
 | --- | --- | --- |
-| Infrastructure | Terraform | Creates the EC2 instance, the security group (80 and 443 open, 22 only from my IP) and an Elastic IP |
+| Infrastructure | Terraform | Creates the EC2 instance, the security group (80 open; 8080 for staging and 22 for SSH only from my IP) and an Elastic IP |
 | Server setup | cloud-init | Installs Docker and Docker Compose on first boot |
 | Application | Docker Compose + Caddy | Runs the Next.js containers; Caddy routes traffic to production and staging |
 | Delivery | GitHub Actions + GHCR | Runs the checks, builds the image and deploys it over SSH |
