@@ -61,7 +61,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T08
   - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server.
 
-- [ ] **T10 – CI workflow**
+- [x] **T10 – CI workflow**
   - Depends on: T01
   - `.github/workflows/ci.yml` on pull requests and pushes: install with Bun, lint, typecheck, test, build, and a gitleaks scan.
 
