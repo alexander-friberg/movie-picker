@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { server } from "@/mocks/server";
 import { MoviePicker } from "./movie-picker";
 
@@ -16,6 +16,10 @@ const arrival = {
 };
 
 describe("MoviePicker", () => {
+  afterEach(() => {
+    sessionStorage.clear();
+  });
+
   it("marks an added movie as on the list and counts it", async () => {
     server.use(
       http.get("*/api/search", () => HttpResponse.json({ results: [arrival] })),

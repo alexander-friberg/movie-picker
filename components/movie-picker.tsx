@@ -1,24 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { LIST_MAX } from "@/lib/schemas/list";
-import type { Movie } from "@/lib/schemas/movie";
+import { addMovie, useTonightList } from "@/lib/tonight-list";
 import { MovieSearch } from "./movie-search";
+import { TonightList } from "./tonight-list";
 
-/**
- * The two columns of the pick screen: search and tonight's list. The list
- * lives in memory for now; T15 adds its rows, removing and sessionStorage.
- */
+/** The two columns of the pick screen: search and tonight's list. */
 export function MoviePicker() {
-  const [list, setList] = useState<Movie[]>([]);
-
-  function add(movie: Movie) {
-    setList((current) =>
-      current.length >= LIST_MAX || current.some((m) => m.id === movie.id)
-        ? current
-        : [...current, movie],
-    );
-  }
+  const list = useTonightList();
 
   return (
     <div className="grid gap-12 wide:grid-cols-2">
@@ -26,19 +15,13 @@ export function MoviePicker() {
         <MovieSearch
           isOnList={(id) => list.some((movie) => movie.id === id)}
           listFull={list.length >= LIST_MAX}
-          onAdd={add}
+          onAdd={addMovie}
         />
       </section>
 
-      {/* Placeholder rows: T15 adds tonight's list and T17 the "Pick for us" button. */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-label text-muted">Tonight&apos;s list</h2>
-          <span className="text-label text-muted">
-            {list.length} of {LIST_MAX}
-          </span>
-        </div>
-        <div className="h-13 border border-line bg-surface" />
+      {/* T17 adds the "Pick for us" button under the list. */}
+      <section>
+        <TonightList list={list} />
       </section>
     </div>
   );

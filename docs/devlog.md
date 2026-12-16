@@ -124,3 +124,12 @@ Entry format:
 - **Cause:** –
 - **Solution:** After `terraform apply` updated the role, the deploy runs for `develop` and `main` both passed. `/api/health` on port 80 (production) and port 8080 (staging) both answer `{"status":"ok","version":"ee3e738af649096dc2d89407ada63c537281b5cf"}`, the same version, so production runs the image built and tested on staging. The pages and their CSS, JavaScript and font files answer 200.
 - **Lesson:** –
+
+### 2026-12-16 – The format hook turned a `let` into a `const` between edits
+
+- **Phase:** implementation
+- **Task:** T15
+- **Problem:** `bun run typecheck` failed with "TS2588: Cannot assign to 'memoryOnly' because it is a constant" in `lib/tonight-list.ts`. The file had been written with `let memoryOnly = false;`.
+- **Cause:** `.claude/hooks/format.sh` runs `eslint --fix` after every edit. The variable was declared in one edit and only reassigned in the next, so between the two edits ESLint's `prefer-const` rule saw a `let` that was never reassigned and changed it to `const`.
+- **Solution:** Changed it back to `let`. Lint and typecheck pass.
+- **Lesson:** With an auto-fixing hook, make an edit that declares a variable and the edit that reassigns it in one step, or check the file after a series of edits.

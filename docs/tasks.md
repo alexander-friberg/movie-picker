@@ -102,7 +102,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T03, T13
   - Debounced (~300 ms) search; suggestion list with Add / "On the list"; keyboard support (arrows, Enter, Escape); matches the pick-screen screenshot.
 
-- [ ] **T15 – Tonight's list**
+- [x] **T15 – Tonight's list**
   - Depends on: T03
   - Add and remove movies, numbered rows, "N of 10" counter, max 10, stored in `sessionStorage` and restored on reload; empty state.
 
