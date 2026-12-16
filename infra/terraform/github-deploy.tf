@@ -3,10 +3,14 @@
 # my_ip. The workflow signs in with GitHub OIDC (no AWS keys stored in GitHub),
 # adds a rule for its own IP, deploys over SSH and removes the rule again.
 
-variable "github_repo" {
-  description = "GitHub repository (owner/name) whose develop and main branches may deploy."
+# The repository uses GitHub's immutable OIDC subject, which includes the
+# numeric owner and repository IDs, so a deleted and re-created repository with
+# the same name can't assume the role. Check it with:
+#   gh api repos/<owner>/<repo>/actions/oidc/customization/sub  (sub_claim_prefix)
+variable "github_subject_prefix" {
+  description = "OIDC sub claim prefix of the repository whose develop and main branches may deploy."
   type        = string
-  default     = "alexander-friberg/movie-picker"
+  default     = "repo:alexander-friberg@293920356/movie-picker@1481882067"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -34,8 +38,8 @@ data "aws_iam_policy_document" "github_deploy_trust" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repo}:ref:refs/heads/develop",
-        "repo:${var.github_repo}:ref:refs/heads/main",
+        "${var.github_subject_prefix}:ref:refs/heads/develop",
+        "${var.github_subject_prefix}:ref:refs/heads/main",
       ]
     }
   }

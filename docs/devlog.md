@@ -106,3 +106,12 @@ Entry format:
   Checked by running the copy and login scripts locally with stand-ins for `ssh` and `scp`. Nothing has run on GitHub yet; the first real run is T12.
 
 - **Lesson:** On a shared server, list everything the two environments share (files, users, credentials, locks) and check what happens when both deploy at the same time.
+
+### 2026-12-16 – GitHub OIDC uses the immutable subject format
+
+- **Phase:** implementation
+- **Task:** T12
+- **Problem:** The first staging deploy failed in `aws-actions/configure-aws-credentials` with "Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity". CI and the image build had passed.
+- **Cause:** The role's trust policy expected the subject `repo:alexander-friberg/movie-picker:ref:refs/heads/develop`. This repository sends GitHub's immutable subject, which adds the numeric owner and repository IDs: `repo:alexander-friberg@293920356/movie-picker@1481882067:ref:refs/heads/develop`. `gh api repos/alexander-friberg/movie-picker/actions/oidc/customization/sub` shows `"use_immutable_subject": true` and the prefix.
+- **Solution:** Replaced the `github_repo` variable with `github_subject_prefix`, which holds the immutable prefix, and used it for both branches in the trust policy. `terraform plan` shows one in-place change to the role. The immutable format was kept, because a deleted and re-created repository with the same name can't use the role. Not yet confirmed: the change still has to be applied and the deploy re-run.
+- **Lesson:** Check the provider's actual token format (here the `sub` claim) before writing a trust policy from examples.
