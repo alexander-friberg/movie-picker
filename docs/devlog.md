@@ -43,3 +43,75 @@ Entry format:
 - **Cause:** The repo was set up before the code. The other changes are new Next.js 16.4 defaults.
 - **Solution:** Generated the app in a temporary folder and copied it in with `rsync --ignore-existing`, so no existing file was overwritten. The new defaults were kept. `AGENTS.md` is kept too, because `next dev` re-creates its managed block if it is removed; it only edits `AGENTS.md`, never `CLAUDE.md`.
 - **Lesson:** Scaffold in an empty folder and copy in when the repo already has docs.
+
+### 2026-12-03 – `generateObject` is deprecated in the AI SDK
+
+- **Phase:** implementation
+- **Task:** T05
+- **Problem:** The plan (research, T05) was to call `generateObject` from the AI SDK. The installed version is `ai` 7.0.188 with `@ai-sdk/groq` 4.0.90, and the SDK's 6.0 migration guide says: "`generateObject` and `streamObject` have been deprecated … They will be removed in a future version. Use `generateText` and `streamText` with an `output` setting instead." AI SDK 7 also renamed the `system` option to `instructions`.
+- **Cause:** The research was based on AI SDK 5 documentation. The API changed in version 6.
+- **Solution:** `pickMovie` uses `generateText({ output: Output.object({ schema }) })` with the same Zod schema, and `instructions` for the system prompt. Invalid output still throws `NoObjectGeneratedError`, so the retry-and-fallback logic is unchanged. The T05 text in `docs/tasks.md` and the four mentions in `docs/research.md` were updated. Verified with 18 MSW tests against Groq's chat completions endpoint.
+- **Lesson:** Check the installed library's own docs and migration guides (in `node_modules`) before following an API named in planning documents.
+
+### 2026-12-03 – `llama-3.3-70b-versatile` not available on Groq
+
+- **Phase:** implementation
+- **Task:** T05
+- **Problem:** The model comparison in `scripts/compare-models.ts` failed for every Llama run with "The model `llama-3.3-70b-versatile` does not exist or you do not have access to it." `openai/gpt-oss-120b` worked in the same run.
+- **Cause:** Groq does not serve this model to this account, although the research and the `@ai-sdk/groq` model list both name it. Whether it was retired or never available to the account is not known. The SDK's model list is not a reliable check of what is live.
+- **Solution:** Chose `openai/gpt-oss-120b` without a head-to-head comparison: 3 of 3 valid first answers, 820–1,414 ms (ADR 0005). Removed Llama from the script; other models can be added to its `MODELS` list to compare later.
+- **Lesson:** Check which models the provider serves right now (the Groq console) before planning a comparison around a specific model.
+
+### 2026-12-16 – cloud-init creates users before packages are installed
+
+- **Phase:** implementation
+- **Task:** T08
+- **Problem:** The `deploy` user in `infra/cloud-init/user-data.yaml` must be in the `docker` group, but the `docker` group is only created when the `docker.io` package is installed.
+- **Cause:** cloud-init runs the `users` module before the `packages` module, so the group would not exist yet when the user is created.
+- **Solution:** Declared `groups: [docker]` at the top level of the cloud-config, so cloud-init creates the group first. The `docker.io` package reuses a group that already exists. Not yet tested on a real instance; check `id deploy` on the server in T09.
+- **Lesson:** Check the order of cloud-init modules when one step depends on what another step creates.
+
+### 2026-12-16 – Correction: the docker group is added in `runcmd` instead
+
+- **Phase:** implementation
+- **Task:** T08
+- **Problem:** The reviewer found that the fix in the previous entry could break the Docker install. cloud-init's `groups:` runs a plain `groupadd docker`, which creates a normal group (GID 1000 or higher). The `docker.io` package later runs `addgroup --system docker`, and some `adduser` versions fail on an existing non-system group, which would stop the install. The previous entry's cause was also not quite right: recent cloud-init creates a missing group listed under a user anyway.
+- **Cause:** Creating the group outside the package that owns it.
+- **Solution:** Removed `groups:` from the cloud-config. `runcmd` runs after packages are installed, so it now runs `usermod -aG docker deploy` once the package has created the group itself. Still to check on the real server in T09: `id deploy` lists `docker`.
+- **Lesson:** Let the package that owns a system group create it, and add users to it afterwards.
+
+### 2026-12-16 – The Bash guard hook blocks text that only mentions a blocked command
+
+- **Phase:** implementation
+- **Task:** T11a
+- **Problem:** Two commands that only wrote text were blocked. A Python script that edited `docs/tasks.md` was blocked with "Blocked: terraform apply/destroy is run by Alex only." It ran no Terraform; it wrote the words "terraform apply" into the T09 text. A heredoc that appended this entry was blocked with "commands may not touch .env files", because the text mentioned `.env`.
+- **Cause:** `.claude/hooks/guard-bash.sh` matches patterns anywhere in the command string, so it cannot tell running a command from writing its name.
+- **Solution:** Made the same edits with the Edit tool, which the Bash hook does not check. The hook was not changed or worked around.
+- **Lesson:** Edit documentation with the file tools, not with shell scripts. A guard that matches plain text gives false positives, but blocking too much is the safe direction for these rules.
+
+### 2026-12-16 – Races between staging and production deploys on one server
+
+- **Phase:** implementation
+- **Task:** T11b
+- **Problem:** The reviewer found three ways that deploys running at the same time could break each other. Pushes to `develop` and `main` deploy in separate concurrency groups, so both can run at once.
+  1. A production deploy copied `deploy.sh` and `docker-compose.yml` onto the server while a staging deploy was running that same `deploy.sh`. Bash reads a script as it runs, so staging could run a mix of old and new code.
+  2. Both deploys logged in to GHCR as the same `deploy` user. The first one to finish ran `docker logout` and could make the other one's image pull fail.
+  3. A GitHub concurrency group allows only one waiting run, and a newer run replaces it, even with `cancel-in-progress: false`. With CI in a shared group per branch, the middle one of three quick pushes would never run CI or gitleaks.
+- **Cause:** Two environments share one server, one user and one set of deploy files. A single concurrency group for both branches was no fix either, because a newer `develop` run would replace a waiting `main` run.
+- **Solution:**
+  1. The file copy now runs on the server under `deploy.sh`'s `flock`. `deploy.sh` and the compose file are replaced with a new file plus `mv`. The Caddyfile is still copied onto the old file, because Caddy's single-file mount follows the inode.
+  2. Each deploy logs in with its own temporary `DOCKER_CONFIG` folder, which is deleted afterwards.
+  3. CI runs for pushes get a group per run ID.
+
+  Checked by running the copy and login scripts locally with stand-ins for `ssh` and `scp`. Nothing has run on GitHub yet; the first real run is T12.
+
+- **Lesson:** On a shared server, list everything the two environments share (files, users, credentials, locks) and check what happens when both deploy at the same time.
+
+### 2026-12-16 – GitHub OIDC uses the immutable subject format
+
+- **Phase:** implementation
+- **Task:** T12
+- **Problem:** The first staging deploy failed in `aws-actions/configure-aws-credentials` with "Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity". CI and the image build had passed.
+- **Cause:** The role's trust policy expected the subject `repo:alexander-friberg/movie-picker:ref:refs/heads/develop`. This repository sends GitHub's immutable subject, which adds the numeric owner and repository IDs: `repo:alexander-friberg@293920356/movie-picker@1481882067:ref:refs/heads/develop`. `gh api repos/alexander-friberg/movie-picker/actions/oidc/customization/sub` shows `"use_immutable_subject": true` and the prefix.
+- **Solution:** Replaced the `github_repo` variable with `github_subject_prefix`, which holds the immutable prefix, and used it for both branches in the trust policy. `terraform plan` shows one in-place change to the role. The immutable format was kept, because a deleted and re-created repository with the same name can't use the role. Not yet confirmed: the change still has to be applied and the deploy re-run.
+- **Lesson:** Check the provider's actual token format (here the `sub` claim) before writing a trust policy from examples.

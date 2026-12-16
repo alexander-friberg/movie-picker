@@ -38,6 +38,7 @@ yarn-error.log*
 .terraform/
 *.tfstate*
 *.tfvars
+*.tfvars.json
 
 # claude code: personal settings
 .claude/settings.local.json

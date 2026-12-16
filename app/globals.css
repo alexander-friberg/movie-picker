@@ -1,26 +1,50 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Design tokens from .claude/rules/ui.md. Components use these names, never raw values. */
+@theme {
+  /* Only our colours: Tailwind's default palette is removed. */
+  --color-*: initial;
+  --color-bg: #1c1b19;
+  --color-surface: #22211e;
+  --color-line: #34322e;
+  --color-line-strong: #4a4842;
+  --color-text: #fbefc4;
+  --color-muted: #9a968a;
+  --color-faint: #8f8b80;
+
+  /* Square corners everywhere: the rounded-* utilities are removed. */
+  --radius-*: initial;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --text-app-name: 18px;
+  --text-app-name--font-weight: 600;
+  --text-headline: 36px;
+  --text-headline--font-weight: 600;
+  --text-headline--letter-spacing: -0.02em;
+  --text-headline--line-height: 1.15;
+  --text-title: 44px;
+  --text-title--font-weight: 600;
+  --text-title--line-height: 1.1;
+  --text-lead: 17px;
+  --text-lead--line-height: 1.6;
+  --text-body: 16px;
+  --text-body--line-height: 1.6;
+  --text-label: 14px;
+  --text-footer: 13px;
+
+  --container-content: 65rem; /* 1040px */
+  --container-lead: 38.75rem; /* 620px */
+  --breakpoint-wide: 55rem; /* 880px: the two columns sit side by side from here */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    @apply bg-bg text-text font-sans antialiased;
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  :focus-visible {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
 }

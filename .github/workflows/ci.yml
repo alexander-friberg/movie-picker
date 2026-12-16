@@ -1,0 +1,59 @@
+# CI (T10): runs on every pull request. Pushes to develop and main run it
+# through the deploy workflow (workflow_call), which deploys only if it passes.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read # gitleaks lists the PR's commits
+
+# A new push to a PR cancels its older run. Pushes get a group of their own
+# (the run ID): GitHub also cancels a run that is still waiting in a group when
+# a newer one arrives, and gitleaks scans only each push's own commits, so a
+# skipped run would leave those commits unscanned.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # gitleaks scans every commit in the push or PR, so it needs history.
+          fetch-depth: 0
+
+      # First, so a failing lint or test never skips the secret scan.
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Commenting on PRs needs write access; the job log is enough.
+          GITLEAKS_ENABLE_COMMENTS: false
+
+      # Same Bun as locally and in the Dockerfile: packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      # No API keys needed: the build does not read them, and tests mock
+      # TMDB and Groq with MSW.
+      - name: Build
+        run: bun run build

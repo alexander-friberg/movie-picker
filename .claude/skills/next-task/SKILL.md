@@ -15,6 +15,5 @@ Work on one task from `docs/tasks.md`. If an ID was given ($ARGUMENTS), use that
 6. **Log.** If anything went wrong or behaved unexpectedly along the way, add a devlog entry (same format as `/log-problem`).
 7. **Tick** the task's checkbox in `docs/tasks.md`.
 8. **Stage** the changed files with `git add` (never commit).
-9. **Report** in a few lines: what changed, how it was verified, what I should look at in review, and a suggested Conventional Commit message, for example `feat(search): add debounced TMDB autocomplete`.
-
-Then suggest running the `reviewer` agent on the staged diff before I commit.
+9. **Review.** Always run the `reviewer` agent on the staged diff; never skip it. Fix blockers and clear-cut "should fix" findings, re-run the checks from step 5, and re-stage. Leave anything that needs my judgement unfixed and list it in the report.
+10. **Report** in a few lines: what changed, how it was verified, the reviewer's verdict (what it found, what you fixed, what is left for me), what I should look at in review, and a suggested Conventional Commit message, for example `feat(search): add debounced TMDB autocomplete`.

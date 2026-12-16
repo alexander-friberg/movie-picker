@@ -1,0 +1,39 @@
+#cloud-config
+# First-boot setup for the Movie Picker server (T08).
+# Rendered by Terraform's templatefile(): the deploy key is filled in there.
+# Runs once, on first boot. To apply edits, replace the instance:
+#   terraform apply -replace=aws_instance.server
+
+package_update: true
+package_upgrade: true
+
+# Ubuntu's own Docker packages: no third-party apt repository or key needed.
+# The package creates the docker group and enables the service.
+packages:
+  - docker.io
+  - docker-compose-v2
+
+ssh_pwauth: false
+
+users:
+  - default # ubuntu: admin, key from aws_key_pair, sudo
+  # deploy: used only by GitHub Actions (T11). Joins the docker group in
+  # runcmd, which is effectively root on this server, so it has only the CI key.
+  - name: deploy
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${jsonencode(deploy_public_key)}
+
+# Headroom for two Next.js containers and Caddy on 2 GiB of RAM.
+swap:
+  filename: /swapfile
+  size: 2G
+  maxsize: 2G
+
+# runcmd runs after packages are installed, so the docker group exists here.
+runcmd:
+  - usermod -aG docker deploy
+  # Compose files and the production/staging env files live here (T09).
+  # Owned by deploy: copy files in with sudo.
+  - install -d -o deploy -g deploy -m 0750 /srv/movie-picker

@@ -14,43 +14,43 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - `.env.example` lists `TMDB_API_KEY` and `GROQ_API_KEY` with empty values.
   - Done when: `bun run lint`, `typecheck`, `test` (one placeholder test) and `build` all pass.
 
-- [ ] **T02 – [Alex] API keys**
+- [x] **T02 – [Alex] API keys**
   - Depends on: T01
   - Create TMDB and Groq accounts; put both keys in `.env.local`. Claude never reads this file.
 
-- [ ] **T03 – Design tokens and layout shell**
+- [x] **T03 – Design tokens and layout shell**
   - Depends on: T01
   - Tokens, font and copy from `.claude/rules/ui.md` set up in `app/globals.css` and the root layout.
   - Header ("Movie Picker") and footer (TMDB attribution) shared by both pages; `/` and `/result` exist with the headline and placeholders.
   - Done when: the empty pages match the spacing, colours and type of the screenshots.
 
-- [ ] **T04 – TMDB client**
+- [x] **T04 – TMDB client**
   - Depends on: T01
   - `lib/tmdb` (server-only): `searchMovies(query)` returning id, title, year, genres, overview, poster path, rating; Zod-validated.
   - Tests with MSW for a normal result, an empty result and a TMDB error.
 
-- [ ] **T05 – AI proof of concept in `lib/ai`**
+- [x] **T05 – AI proof of concept in `lib/ai`**
   - Depends on: T01, T02
-  - `pickMovie(list)` using `generateObject` from the AI SDK with `@ai-sdk/groq` and a Zod schema `{ movieId, reason }`.
+  - `pickMovie(list)` using `generateText` with `Output.object` from the AI SDK (`generateObject` is deprecated since AI SDK 6) with `@ai-sdk/groq` and a Zod schema `{ movieId, reason }`.
   - The returned ID is checked against the list; retry once; fall back to the highest-rated movie.
   - Tests cover the four cases in `.claude/rules/testing.md`.
-  - A short script or route Alex can run by hand to compare `openai/gpt-oss-120b` and `llama-3.3-70b-versatile` on the same list. Record the choice with `/adr`.
+  - A short script Alex can run by hand to compare Groq models on the same list (`scripts/compare-models.ts`). Record the choice with `/adr`. (Planned against `llama-3.3-70b-versatile`, which Groq does not serve to this account; `openai/gpt-oss-120b` was chosen, see ADR 0005.)
 
 ## Phase 2 – Infrastructure and pipeline ("hello world" to production)
 
-- [ ] **T06 – Health endpoint and Dockerfile**
+- [x] **T06 – Health endpoint and Dockerfile**
   - Depends on: T01
   - `/api/health` returns `{ status: "ok", version: <commit sha or "dev"> }`.
   - `next.config` uses `output: "standalone"`. Multi-stage Dockerfile: install and build with Bun, run the standalone server with a small Node runtime image as a non-root user on port 3000.
   - Done when: `docker build` works locally and `curl localhost:3000/api/health` answers inside the running container.
 
-- [ ] **T07 – Compose and Caddy**
+- [x] **T07 – Compose and Caddy**
   - Depends on: T06
   - `deploy/docker-compose.yml` with the app and Caddy, `restart: unless-stopped`, env from a server-side file outside the repo.
   - `deploy/Caddyfile`: HTTP only for now (no domain). Site addresses are ports (`:80` for production, `:8080` for staging), not hostnames, so the site answers on both the Elastic IP and the EC2 public DNS name. Each port proxies to its own app container.
   - Done when: `docker compose config` validates and the stack runs locally.
 
-- [ ] **T08 – Terraform and cloud-init**
+- [x] **T08 – Terraform and cloud-init**
   - Depends on: –
   - `infra/terraform/`: AWS provider with `region` and `profile` as variables; EC2 instance (Ubuntu LTS), security group (80 open, 8080 and 22 only from `my_ip`), Elastic IP, key pair from an existing public key; outputs the public IP.
   - `infra/cloud-init/user-data.yaml`: installs Docker and the Compose plugin, creates a `deploy` user and `/srv/movie-picker`.
@@ -59,21 +59,36 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 - [ ] **T09 – [Alex] Create the server**
   - Depends on: T08
-  - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server.
+  - Generate the CI deploy key (`ssh-keygen -t ed25519 -f ~/.ssh/movie-picker-deploy`) before `terraform apply`.
+  - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server (owned by `deploy`, mode 0600, with `sudo install`).
+  - Save the server's host key for `DEPLOY_KNOWN_HOSTS`: `ssh-keyscan -t ed25519 <elastic-ip>`, run from my own machine.
 
-- [ ] **T10 – CI workflow**
+- [x] **T10 – CI workflow**
   - Depends on: T01
   - `.github/workflows/ci.yml` on pull requests and pushes: install with Bun, lint, typecheck, test, build, and a gitleaks scan.
 
-- [ ] **T11 – Deploy workflow**
-  - Depends on: T06, T07, T10
-  - On push to `develop`: build the image, tag it with the commit SHA, push to GHCR, SSH to the server, pull and restart the staging stack, then check `/api/health`.
-  - On push to `main`: deploy the same image to production; if the health check fails, restart the previous tag.
-  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (GHCR uses `GITHUB_TOKEN`).
+- [x] **T11a – Server deploy script**
+  - Depends on: T06, T07
+  - `deploy/deploy.sh staging|production <tag>`: starts that environment's container with the new tag, then checks `/api/health` through Caddy (status `ok` and the image's own version) for up to 60 s.
+  - The last healthy tag of each environment is kept in `/srv/movie-picker/<env>.tag`, because Compose needs both tags on every command.
+  - Production: if the health check fails, restart the previous tag and exit with an error. Staging: exit with an error.
+  - Done when: tested locally against the Compose stack: a good deploy, a broken image that rolls production back, and a broken staging deploy.
+
+- [x] **T11b – Deploy workflow**
+  - Depends on: T08, T10, T11a
+  - `.github/workflows/deploy.yml` on push to `develop` and `main`. CI (`ci.yml`, called as a reusable workflow) must pass first.
+  - `develop`: build the image, tag it with the commit SHA and `tree-<tree hash>`, push to GHCR, deploy to staging.
+  - `main`: find the image by the commit's tree hash and add the `main` SHA as a tag without rebuilding (the same image as staging), then deploy to production. No matching image means it never ran on staging: fail.
+  - SSH access: Terraform adds a GitHub OIDC role that may only add and remove rules on the server's security group. The workflow opens port 22 to the runner's IP during the deploy and always closes it.
+  - The workflow logs in to GHCR on the server with `GITHUB_TOKEN` for the pull and runs `deploy.sh`. `docker-compose.yml`, `Caddyfile` and `deploy.sh` are shared by both environments, so only production deploys copy them to the server (staging only when they are missing).
+  - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variables `AWS_DEPLOY_ROLE_ARN` and `DEPLOY_SECURITY_GROUP_ID` (both `terraform output`; GHCR uses `GITHUB_TOKEN`).
 
 - [ ] **T12 – [Alex] GitHub setup and first deploy**
-  - Depends on: T09, T11
-  - Add the Actions secrets, protect `main`, create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
+  - Depends on: T09, T11b
+  - Add the Actions secrets and variables, protect `main` (required check: `checks` from CI), create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
+  - On the server, check `docker compose version` supports `up --pull missing` (deploy.sh needs it).
+  - `DEPLOY_HOST` must be the Elastic IP, the same address the `DEPLOY_KNOWN_HOSTS` line was scanned with; the DNS name would fail the host key check.
+  - The first deploy is the first real test of T11b: log any fixes in the devlog. If the first "Open SSH" fails with AccessDenied naming `security-group-rule`, the IAM policy also needs that resource type.
 
 ## Phase 3 – Core features
 

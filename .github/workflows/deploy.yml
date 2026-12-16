@@ -1,0 +1,238 @@
+# Deploy (T11b): develop -> staging (:8080), main -> production (:80).
+#
+# develop builds the image once and tags it with the commit SHA and the commit's
+# tree hash. main never builds: it finds the image whose tree matches (the
+# exact image tested on staging) and adds the main SHA as a tag.
+#
+# Port 22 only allows my_ip, so the deploy job signs in to AWS with OIDC, opens
+# 22 for the runner's own IP, deploys over SSH and always closes it again.
+#
+# Secrets:   DEPLOY_HOST (the Elastic IP, matching DEPLOY_KNOWN_HOSTS),
+#            DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+# Variables: AWS_DEPLOY_ROLE_ARN, DEPLOY_SECURITY_GROUP_ID (terraform output)
+#
+# If a runner is lost before "Close SSH", its port 22 rule stays. Remove it in
+# the EC2 console: security group rules described "github-actions-deploy".
+name: Deploy
+
+on:
+  push:
+    branches: [develop, main]
+
+permissions: {}
+
+env:
+  AWS_REGION: eu-north-1 # same as var.region in infra/terraform
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  image:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.names.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Image name and tree tag
+        id: names
+        run: |
+          # GHCR names must be lowercase.
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >>"$GITHUB_OUTPUT"
+          echo "tree_tag=tree-$(git rev-parse 'HEAD^{tree}')" >>"$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (develop)
+        if: github.ref_name == 'develop'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ steps.names.outputs.image }}:${{ github.sha }}
+            ${{ steps.names.outputs.image }}:${{ steps.names.outputs.tree_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Re-tag the staging image (main)
+        if: github.ref_name == 'main'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          TREE_TAG: ${{ steps.names.outputs.tree_tag }}
+        run: |
+          if ! docker buildx imagetools inspect "$IMAGE:$TREE_TAG" >/dev/null 2>&1; then
+            echo "::error::No image for this commit's tree. main must match a commit that was deployed to staging from develop."
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$TREE_TAG"
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC sign-in to AWS
+      packages: read # the server pulls the image with this run's token
+    # One deploy per branch at a time; a waiting deploy is replaced by a newer
+    # one, which is fine because the newer commit includes it.
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      IMAGE: ${{ needs.image.outputs.image }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # A slower, older run must not overwrite a newer deploy.
+      - name: Skip if the branch has moved on
+        id: current
+        run: |
+          set -o pipefail
+          head=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+          if [[ -z "$head" ]]; then
+            echo "::error::Could not read the current head of $GITHUB_REF_NAME."
+            exit 1
+          elif [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::$GITHUB_REF_NAME is now at $head; skipping the deploy of $GITHUB_SHA."
+            echo "deploy=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Open SSH for this runner
+        id: open
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GROUP_ID: ${{ vars.DEPLOY_SECURITY_GROUP_ID }}
+        run: |
+          ip=$(curl -fsS --max-time 10 https://checkip.amazonaws.com)
+          [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::Unexpected runner IP: $ip"; exit 1; }
+          # Written first, so "Close SSH" removes the rule even if this call
+          # times out after AWS has added it.
+          echo "cidr=$ip/32" >>"$GITHUB_OUTPUT"
+          # A rule left behind by a lost runner with the same IP is reused,
+          # and "Close SSH" removes it at the end.
+          if ! out=$(aws ec2 authorize-security-group-ingress --group-id "$GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$ip/32,Description=github-actions-deploy}]" 2>&1); then
+            if [[ "$out" == *InvalidPermission.Duplicate* ]]; then
+              echo "::notice::Port 22 was already open for $ip/32; reusing the rule."
+            else
+              echo "$out" >&2
+              exit 1
+            fi
+          fi
+
+      - name: SSH key and known host
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" >~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          cat >~/.ssh/config <<EOF
+          Host server
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 15
+          EOF
+
+      # Both environments share docker-compose.yml, the Caddyfile and
+      # deploy.sh, so only production deploys update them; staging installs
+      # them only when they are missing (the very first deploy).
+      # On the server this runs under deploy.sh's lock, so it never changes
+      # files under a deploy that is running. deploy.sh and the compose file
+      # are replaced (new file + mv). The Caddyfile is copied onto the old
+      # file instead: Caddy's single-file mount follows the inode.
+      - name: Copy deploy files
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          incoming="incoming-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ssh server "mkdir -p ~/$incoming"
+          scp deploy/docker-compose.yml deploy/Caddyfile deploy/deploy.sh "server:$incoming/"
+          ssh server "
+            set -e
+            dir=/srv/movie-picker
+            src=~/$incoming
+            trap 'rm -rf \"\$src\"' EXIT
+            exec 9>\"\$dir/.deploy.lock\"
+            flock 9
+            if [ '$ENVIRONMENT' = staging ] && [ -f \"\$dir/deploy.sh\" ]; then
+              echo 'Staging deploy: keeping the server files (production deploys update them).'
+              exit 0
+            fi
+            install -m 0755 \"\$src/deploy.sh\" \"\$dir/deploy.sh.new\"
+            mv \"\$dir/deploy.sh.new\" \"\$dir/deploy.sh\"
+            install -m 0644 \"\$src/docker-compose.yml\" \"\$dir/docker-compose.yml.new\"
+            mv \"\$dir/docker-compose.yml.new\" \"\$dir/docker-compose.yml\"
+            cp \"\$src/Caddyfile\" \"\$dir/Caddyfile\"
+            echo 'Deploy files updated.'
+          "
+
+      # The GHCR token is sent over stdin, never on a command line. It is
+      # stored in a Docker config folder for this run only, so a parallel
+      # deploy can't log it out, and the folder is deleted afterwards.
+      - name: Deploy ${{ env.ENVIRONMENT }}
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh server "
+            set -e
+            export DOCKER_CONFIG=\$(mktemp -d)
+            trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT
+            docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin >/dev/null
+            APP_IMAGE='$IMAGE' /srv/movie-picker/deploy.sh '$ENVIRONMENT' '$GITHUB_SHA'
+          "
+
+      # Staging (:8080) is only open to my_ip, so only production is checked
+      # from outside; deploy.sh has already checked both on the server.
+      - name: Public health check (production)
+        if: steps.current.outputs.deploy == 'true' && env.ENVIRONMENT == 'production'
+        run: curl -fsS --max-time 10 --retry 3 --retry-delay 5 "http://$DEPLOY_HOST/api/health"
+
+      - name: Close SSH
+        if: always() && steps.open.outputs.cidr != ''
+        env:
+          GROUP_ID: ${{ vars.DEPLOY_SECURITY_GROUP_ID }}
+          CIDR: ${{ steps.open.outputs.cidr }}
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$CIDR}]" >/dev/null
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
