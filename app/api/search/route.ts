@@ -19,7 +19,8 @@ const isAllowed = createRateLimiter({
 });
 
 const BUSY = "Movie search is busy right now. Please try again in a moment.";
-const FAILED = "Movie search is not working right now.";
+const FAILED =
+  "Movie search is not working right now. Please try again in a moment.";
 
 function errorResponse(status: number, message: string, headers?: HeadersInit) {
   return Response.json({ error: message } satisfies ApiError, {

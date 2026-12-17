@@ -191,7 +191,8 @@ describe("GET /api/search", () => {
 
     expect(response.status).toBe(502);
     await expect(response.json()).resolves.toEqual({
-      error: "Movie search is not working right now.",
+      error:
+        "Movie search is not working right now. Please try again in a moment.",
     });
   });
 

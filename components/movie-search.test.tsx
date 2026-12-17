@@ -71,6 +71,7 @@ const optionNames = () =>
 describe("MovieSearch", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("shows suggestions with title and year after typing two characters", async () => {
@@ -349,8 +350,75 @@ describe("MovieSearch", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Movie search is not working right now.",
+        "Movie search is not working right now. Please try again in a moment.",
       ),
     );
+  });
+
+  it("shows a general error when the server answers with a non-JSON error page", async () => {
+    searchReplies(() => new HttpResponse("Bad gateway", { status: 502 }));
+    const user = userEvent.setup();
+    const { input } = renderSearch();
+
+    await user.type(input, "ar");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Movie search is not working right now. Please try again in a moment.",
+      ),
+    );
+  });
+
+  it("says the user is offline when the request fails without a connection", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    searchReplies(() => HttpResponse.error());
+    const user = userEvent.setup();
+    const { input } = renderSearch();
+
+    await user.type(input, "ar");
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "You seem to be offline. Check your connection and try again.",
+      ),
+    );
+  });
+
+  it("runs the same search again with Try again after an error", async () => {
+    let fail = true;
+    const queries = searchReplies(() =>
+      fail
+        ? HttpResponse.json({ error: "Movie search is busy." }, { status: 503 })
+        : HttpResponse.json({ results: [arrival] }),
+    );
+    const user = userEvent.setup();
+    const { input } = renderSearch();
+
+    await user.type(input, "ar");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    fail = false;
+    await user.click(retry);
+
+    expect(
+      await screen.findByRole("option", { name: "Arrival, 2016, add" }),
+    ).toBeInTheDocument();
+    expect(queries.mock.calls).toEqual([["ar"], ["ar"]]);
+    expect(input).toHaveFocus();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not offer Try again when the search worked", async () => {
+    searchReplies();
+    const user = userEvent.setup();
+    const { input } = renderSearch();
+
+    await user.type(input, "ar");
+
+    await screen.findAllByRole("option");
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
   });
 });

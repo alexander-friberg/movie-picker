@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
+import { networkMessage } from "@/lib/network-error";
 import { savePick } from "@/lib/pick-result";
 import { apiErrorSchema } from "@/lib/schemas/api";
 import type { Movie } from "@/lib/schemas/movie";
@@ -54,7 +55,8 @@ export function PickButton({ list }: { list: Movie[] }) {
         if (apiError.success) message = apiError.data.error;
       }
     } catch {
-      // Offline or the request failed: the general message.
+      // Offline, the server can't be reached, or the answer couldn't be saved.
+      message = networkMessage(FAILED);
     }
     setError(message);
     setPicking(false);

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Activity } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -66,6 +66,38 @@ describe("PickResult", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["Knives Out 2019", "The Martian 2015"]);
+  });
+
+  it("shows the placeholder when the poster fails to load", () => {
+    saveResult(paddington, [knivesOut, paddington]);
+
+    render(<PickResult />);
+    fireEvent.error(
+      screen.getByRole("img", { name: "Poster for Paddington 2" }),
+    );
+
+    expect(screen.getByText("No poster")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("tries the poster again when the page is shown again", () => {
+    saveResult(paddington, [knivesOut, paddington]);
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PickResult />
+      </Activity>
+    );
+    const { rerender } = render(page("visible"));
+    fireEvent.error(
+      screen.getByRole("img", { name: "Poster for Paddington 2" }),
+    );
+
+    rerender(page("hidden"));
+    rerender(page("visible"));
+
+    expect(
+      screen.getByRole("img", { name: "Poster for Paddington 2" }),
+    ).toBeInTheDocument();
   });
 
   it("shows a placeholder without a poster and leaves out a missing year and genres", () => {

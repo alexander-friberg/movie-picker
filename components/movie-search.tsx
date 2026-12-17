@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { z } from "zod";
+import { networkMessage } from "@/lib/network-error";
 import { movieSchema, type Movie } from "@/lib/schemas/movie";
 import { SEARCH_MIN_LENGTH } from "@/lib/schemas/search";
 
 const DEBOUNCE_MS = 300;
-const FAILED = "Movie search is not working right now.";
+const FAILED =
+  "Movie search is not working right now. Please try again in a moment.";
 
 // The app's own API is a boundary too: check what comes back.
 const resultsSchema = z.object({ results: z.array(movieSchema) });
@@ -46,6 +48,9 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
   });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Bumped by "Try again", to run the same search again.
+  const [attempt, setAttempt] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const trimmed = query.trim();
   const searchable = trimmed.length >= SEARCH_MIN_LENGTH;
@@ -63,7 +68,8 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
         const url = new URL("/api/search", window.location.origin);
         url.searchParams.set("q", trimmed);
         const response = await fetch(url, { signal: controller.signal });
-        const body: unknown = await response.json();
+        // An error page from the proxy (app down) is not JSON.
+        const body: unknown = await response.json().catch(() => null);
         if (stale()) return;
 
         if (!response.ok) {
@@ -83,8 +89,13 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
         );
         setActive(-1);
       } catch {
+        // No answer at all: offline, or the server can't be reached.
         if (!stale())
-          setSearch({ status: "error", results: [], error: FAILED });
+          setSearch({
+            status: "error",
+            results: [],
+            error: networkMessage(FAILED),
+          });
       }
     }, DEBOUNCE_MS);
 
@@ -92,7 +103,7 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, searchable]);
+  }, [trimmed, searchable, attempt]);
 
   const results = searchable ? search.results : [];
   const expanded = open && results.length > 0;
@@ -144,6 +155,7 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
         Search
       </label>
       <input
+        ref={inputRef}
         id={inputId}
         type="text"
         role="combobox"
@@ -177,6 +189,19 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
       >
         {status.text}
       </p>
+      {searchable && search.status === "error" && (
+        <button
+          type="button"
+          onClick={() => {
+            setAttempt((count) => count + 1);
+            // The button disappears while searching; keep focus in the box.
+            inputRef.current?.focus();
+          }}
+          className="flex min-h-11 items-center self-start text-label font-medium text-text underline underline-offset-4"
+        >
+          Try again
+        </button>
+      )}
 
       <ul
         id={listId}

@@ -151,3 +151,12 @@ Entry format:
 - **Cause:** With `cacheComponents: true`, Next.js 16 wraps recent routes in React `<Activity>`: a page you leave is hidden, not unmounted, and its state and refs survive. `/result` kept a `leaving` flag set to `true`, so its "nothing saved → go to /" redirect was skipped when Back showed it again. Hiding a page does run its effect cleanups, and showing it runs the effects again.
 - **Solution:** State that must not survive a hide is reset in an effect cleanup (the `leaving` flag in `PickResult`; `picking` and the error in `PickButton`). Tests render the components inside `<Activity>`, switch it to hidden and back, and check the result. Removing either reset makes those tests fail.
 - **Lesson:** With `cacheComponents`, "leaving a page" no longer means unmount. Any state that describes a moment (loading, leaving, an error) needs a reset when the page is hidden.
+
+### 2026-12-17 – Next.js 16 error files get `retry`, not `reset`
+
+- **Phase:** implementation
+- **Task:** T18
+- **Problem:** The T18 plan had `app/error.tsx` calling `reset()` with `error: Error & { digest?: string }`, as in older Next.js guides. Separately, the format hook stopped the "Back to the list" link in the crash screen with "Do not use an `<a>` element to navigate to `/`. Use `<Link />` from `next/link` instead" (`@next/next/no-html-link-for-pages`).
+- **Cause:** The docs bundled with Next.js 16.4 (`node_modules/next/dist/docs/.../error.md`) say error components get `retry()`, which fetches and renders the segment again, and `error: unknown`, because a Client Component can throw any value. `reset()` still exists, but only clears the error state without fetching again. The plain `<a>` was meant to force a full page load in case the root layout had crashed, but the project's ESLint config forbids it.
+- **Solution:** `app/error.tsx` and `app/global-error.tsx` take `{ error: unknown; retry }` and pass both to a shared `CrashScreen`. The back link uses `next/link`. Lint, typecheck, tests and `bun run build` pass.
+- **Lesson:** For Next.js file conventions, read the docs in `node_modules/next/dist/docs` for the installed version, not memory or older guides.

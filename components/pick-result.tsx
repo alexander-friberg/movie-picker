@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clearPick, useSavedPick } from "@/lib/pick-result";
 import { clearList } from "@/lib/tonight-list";
 
@@ -14,6 +14,9 @@ export function PickResult() {
   const router = useRouter();
   const result = useSavedPick();
   const leaving = useRef(false);
+  // The poster URL that failed to load (TMDB's image server down or slow).
+  // Cleared when the page is hidden, so the next visit tries again.
+  const [brokenPoster, setBrokenPoster] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const hasResult = Boolean(result);
 
@@ -29,6 +32,7 @@ export function PickResult() {
   useEffect(
     () => () => {
       leaving.current = false;
+      setBrokenPoster(null);
     },
     [],
   );
@@ -44,6 +48,9 @@ export function PickResult() {
   if (!result) return <main />;
 
   const { movie, reason, list } = result;
+  const posterUrl = movie.posterPath
+    ? `${POSTER_BASE}${movie.posterPath}`
+    : null;
   const others = list.filter((m) => m.id !== movie.id);
   const details = [movie.year, movie.genres.join(", ")]
     .filter((part) => part !== null && part !== "")
@@ -58,14 +65,15 @@ export function PickResult() {
 
   return (
     <main className="grid gap-12 wide:grid-cols-[240px_1fr]">
-      {movie.posterPath ? (
+      {posterUrl && posterUrl !== brokenPoster ? (
         <Image
-          src={`${POSTER_BASE}${movie.posterPath}`}
+          src={posterUrl}
           alt={`Poster for ${movie.title}`}
           width={240}
           height={360}
           unoptimized
           preload
+          onError={() => setBrokenPoster(posterUrl)}
           className="aspect-[2/3] w-full max-w-60 border border-line bg-surface object-cover"
         />
       ) : (

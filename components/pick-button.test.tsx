@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { Activity } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/mocks/router";
 import { server } from "@/mocks/server";
 import type { Movie } from "@/lib/schemas/movie";
@@ -30,6 +30,7 @@ const button = () =>
 describe("PickButton", () => {
   afterEach(() => {
     sessionStorage.clear();
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -129,6 +130,20 @@ describe("PickButton", () => {
       "Something went wrong. Please try again.",
     );
     expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("says the user is offline when the request fails without a connection", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    server.use(http.post("*/api/pick", () => HttpResponse.error()));
+    const user = userEvent.setup();
+    render(<PickButton list={list} />);
+
+    await user.click(button());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You seem to be offline. Check your connection and try again.",
+    );
+    expect(button()).toBeEnabled();
   });
 
   // Next.js keeps the pick screen mounted but hidden while /result is open
