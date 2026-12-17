@@ -112,17 +112,18 @@ export function PickResult() {
           </section>
         )}
 
-        <div className="flex flex-wrap gap-4">
+        {/* Stacked and full width on narrow screens, where they don't fit side by side. */}
+        <div className="flex flex-col gap-4 wide:flex-row">
           <Link
             href="/"
-            className="flex h-13 items-center bg-text px-8 text-body font-semibold text-bg"
+            className="flex h-13 items-center justify-center bg-text px-8 text-body font-semibold text-bg"
           >
             Change the list
           </Link>
           <button
             type="button"
             onClick={newList}
-            className="flex h-13 items-center border border-line-strong px-8 text-body font-medium"
+            className="flex h-13 items-center justify-center border border-line-strong px-8 text-body font-medium"
           >
             New list
           </button>

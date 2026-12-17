@@ -245,7 +245,7 @@ export function MovieSearch({ isOnList, listFull, onAdd }: MovieSearchProps) {
                     : "outline-transparent"
               } ${addable ? "cursor-pointer" : "cursor-default"}`}
             >
-              <span>
+              <span className="min-w-0 break-words">
                 <span className="text-text">{movie.title}</span>
                 {movie.year !== null && (
                   <span className="text-muted"> {movie.year}</span>

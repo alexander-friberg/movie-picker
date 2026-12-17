@@ -34,17 +34,17 @@ export function CrashScreen({ error, retry }: CrashScreenProps) {
           This page stopped working. You can try again or go back to the list.
         </p>
       </section>
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-col gap-4 wide:flex-row">
         <button
           type="button"
           onClick={retry}
-          className="flex h-13 items-center bg-text px-8 text-body font-semibold text-bg"
+          className="flex h-13 items-center justify-center bg-text px-8 text-body font-semibold text-bg"
         >
           Try again
         </button>
         <Link
           href="/"
-          className="flex h-13 items-center border border-line-strong px-8 text-body font-medium"
+          className="flex h-13 items-center justify-center border border-line-strong px-8 text-body font-medium"
         >
           Back to the list
         </Link>
