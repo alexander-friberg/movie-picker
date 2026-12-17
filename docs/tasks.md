@@ -124,7 +124,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T17
   - Check both pages at 375 px wide and with keyboard only; fix what fails the UI rules.
 
-- [ ] **T20 – Rollback test**
+- [x] **T20 – Rollback test**
   - Depends on: T12
   - Deploy a deliberately broken health check to staging and confirm the workflow refuses it; document the result in the devlog.
 

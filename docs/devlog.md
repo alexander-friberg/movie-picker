@@ -169,3 +169,30 @@ Entry format:
 - **Cause:** The approved screenshots are desktop-only, so the narrow layout had never been designed. A flex item doesn't shrink below its longest word unless it has `min-w-0`.
 - **Solution:** Below the `wide` breakpoint (880 px) the button pairs on `/result` and the crash screen stack at full width; desktop is unchanged. The suggestion title got `min-w-0 break-words`. Alex checked both pages at 375 × 667 and with the keyboard only (tab order, autocomplete keys, focus after remove and after a pick, visible focus ring), and everything passed.
 - **Lesson:** When the design only shows desktop, check every row of side-by-side buttons against 311 px.
+
+### 2026-12-17 – Rollback test: staging refuses a broken health check
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** The pipeline had to show that it refuses an image whose health check fails on the server, not only one that fails CI. Before the test, staging answered `ok` on `8dad264` and production `ok` on `ee3e738`. (`739bcaa`, a docs commit, was pushed together with the test commit, so only the test commit was deployed.)
+- **Cause:** Planned: commit `4318f68` broke `/api/health` on purpose. It answered 503 `{"status":"broken"}`, and its route test was changed to match, so CI passed and the fault only showed at deploy time.
+- **Solution:** In run 50040499493, CI (39 s) and the image build (1 m 0 s) passed. "Deploy staging" started the container at 11:20:13Z; at 11:21:14Z, after `deploy.sh`'s 60 s wait, it printed "Health check failed for staging on 4318f68…" with the container's last log lines and exited 1, which failed the job. "Close SSH" and "Remove the SSH key" still ran. (The public production check is skipped on every staging deploy.) Staging then answered 503 `broken` on `4318f68`, because by design (T11a) only production restarts the previous tag. Production stayed `ok` on `ee3e738`. The revert `dcfd131` deployed green in run 50041434049 (deploy job 29 s), and staging answered `ok` on `dcfd131` again. The production rollback was tested locally in T11a, not on the server.
+- **Lesson:** A failed staging deploy leaves staging broken until the next good deploy. The `main` deploy does not check staging's health, so don't merge `develop` into `main` while staging is red.
+
+### 2026-12-17 – The Bash guard hook blocks commands that mention `process.env`
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** Two shell commands were blocked with "Blocked: commands may not touch .env files. Ask Alex for the value.": one wrote `app/api/health/route.ts` with a heredoc, the other appended this devlog entry.
+- **Cause:** `.claude/hooks/guard-bash.sh` matches the text `.env` anywhere in the command, and both commands contained `process.env`. No `.env` file was involved.
+- **Solution:** The files were written with the Write and Edit tools instead. The hook was not changed; making it match only `.env` file paths is left for Alex to decide.
+- **Lesson:** Write text that mentions `process.env` with the file tools, not with shell heredocs.
+
+### 2026-12-17 – GitHub masks a common word in the deploy logs
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** In the deploy job log, one step name shows `***` in place of an ordinary word.
+- **Cause:** The `DEPLOY_USER` secret holds a common word, and GitHub masks every occurrence of a secret's value in logs, step names included.
+- **Solution:** None yet; it is only cosmetic. A user name is not secret, so `DEPLOY_USER` could be a repository variable instead.
+- **Lesson:** A secret whose value is a common word hides that word everywhere in the logs.
