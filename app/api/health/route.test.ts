@@ -5,19 +5,20 @@ import { GET } from "./route";
 // connection() only works inside a real Next.js request.
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 
+// TEMPORARY (T20 rollback test): expects the deliberately broken answer.
 describe("GET /api/health", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it('reports ok with version "dev" when no version is set', async () => {
+  it('reports broken with version "dev" when no version is set', async () => {
     vi.stubEnv("APP_VERSION", "");
 
     const response = await GET();
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({
-      status: "ok",
+      status: "broken",
       version: "dev",
     });
   });
@@ -28,7 +29,7 @@ describe("GET /api/health", () => {
     const response = await GET();
 
     await expect(response.json()).resolves.toEqual({
-      status: "ok",
+      status: "broken",
       version: "3f2a9c1",
     });
   });
