@@ -196,3 +196,22 @@ Entry format:
 - **Cause:** The `DEPLOY_USER` secret holds a common word, and GitHub masks every occurrence of a secret's value in logs, step names included.
 - **Solution:** None yet; it is only cosmetic. A user name is not secret, so `DEPLOY_USER` could be a repository variable instead.
 - **Lesson:** A secret whose value is a common word hides that word everywhere in the logs.
+
+### 2026-12-17 – The new domain did not resolve right after registration
+
+- **Phase:** completion
+- **Task:** T21b
+- **Problem:** After `movienightpicker.watch` was bought at Porkbun, the Cloudflare and Google DNS-over-HTTPS resolvers answered NXDOMAIN for it. Two record mistakes also came up. At the first check, Porkbun had only the bare-domain A record, so `www` did not resolve. Then the bare-domain record was changed into a `*` record, instead of a second record being added, so the bare domain had no A record.
+- **Cause:** RDAP showed the domain registered at 12:12:49Z with Porkbun's four nameservers. But the `.watch` registry's nameserver (`v0n0.nic.watch`) did not yet delegate the domain to them, so every resolver got NXDOMAIN. `dig` is not installed here, so the registry's and Porkbun's nameservers were queried directly with a small Python script.
+- **Solution:** Porkbun now has two A records to `56.228.152.116`, TTL 600: an empty host (the bare domain) and `*`. There is no AAAA record. On a later check the registry delegated the domain, and Cloudflare's resolver answered `56.228.152.116`. `terraform plan` showed 1 to add, 0 to change, 0 to destroy (the 443 rule). After Alex's `terraform apply`, port 443 accepted connections from outside.
+
+  The production deploy (run 50055153348) passed, including the new public HTTPS check. Checks with `curl --resolve` then showed:
+  - `https://movienightpicker.watch/api/health` answers 200 `ok`, with a Let's Encrypt certificate valid until 2027-03-17.
+  - `www` has its own certificate and redirects with 301 to the bare domain.
+  - HTTP on the domain redirects with 308 to HTTPS.
+  - The IP over HTTP and staging on `:8080` still answer `ok`.
+  - There is no `Alt-Svc` header (HTTP/3 is off).
+
+  Still open: Alex's machine, which resolves through Tailscale MagicDNS (`100.100.100.100`), still could not resolve the domain after Cloudflare and Google could. The likely cause is a cached NXDOMAIN answer: the registry's negative answer carries a 3600 s TTL.
+
+- **Lesson:** Check the registry's own nameserver before blaming the DNS records. A newly registered domain can take a while to appear there, and asking too early can leave "no such domain" cached for up to an hour.

@@ -133,7 +133,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Let's Encrypt issues short-lived (6-day) certificates for IP addresses. Try Caddy with the `shortlived` ACME profile for the Elastic IP; keep HTTP if it doesn't work, and log what happened.
   - Replaced by T21b: Alex bought a domain.
 
-- [ ] **T21b – Domain and HTTPS**
+- [x] **T21b – Domain and HTTPS**
   - Depends on: T12
   - [Alex] Register `movienightpicker.watch` at Porkbun; DNS A records for the domain and `*` point to the Elastic IP.
   - `deploy/Caddyfile`: production on `movienightpicker.watch` with Caddy's automatic HTTPS; `www` redirects to it; a catch-all `http://` site keeps the IP (and `deploy.sh`'s on-server check) working; staging stays on `:8080`, HTTP only. HTTP/3 off.
