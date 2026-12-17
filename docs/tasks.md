@@ -131,6 +131,15 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 - [ ] **T21 – Optional: HTTPS on the IP address**
   - Depends on: T12
   - Let's Encrypt issues short-lived (6-day) certificates for IP addresses. Try Caddy with the `shortlived` ACME profile for the Elastic IP; keep HTTP if it doesn't work, and log what happened.
+  - Replaced by T21b: Alex bought a domain.
+
+- [ ] **T21b – Domain and HTTPS**
+  - Depends on: T12
+  - [Alex] Register `movienightpicker.watch` at Porkbun; DNS A records for the domain and `*` point to the Elastic IP.
+  - `deploy/Caddyfile`: production on `movienightpicker.watch` with Caddy's automatic HTTPS; `www` redirects to it; a catch-all `http://` site keeps the IP (and `deploy.sh`'s on-server check) working; staging stays on `:8080`, HTTP only. HTTP/3 off.
+  - Compose maps 443; Terraform opens 443/tcp. [Alex] `terraform apply`.
+  - The deploy workflow's public check uses `https://movienightpicker.watch/api/health`.
+  - Done when: the routes are tested locally (Caddy with `local_certs`), and after the next production deploy the domain answers over HTTPS with a valid certificate.
 
 - [ ] **T22 – Optional: where to stream in Sweden**
   - Depends on: T17

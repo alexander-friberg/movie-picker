@@ -1,13 +1,33 @@
 # Reverse proxy for the server (ADR 0004).
-# Site addresses are ports, not hostnames, so the site answers on the Elastic IP
-# and on the EC2 public DNS name. Plain HTTP for now; HTTPS on the IP is task T21.
+#
+# Production is served on its domain over HTTPS. Caddy gets and renews the
+# Let's Encrypt certificate itself (it needs ports 80 and 443 open and the DNS
+# pointing here) and redirects HTTP on the domain to HTTPS. The certificates
+# live in the caddy_data volume, so restarts don't ask Let's Encrypt again.
 #
 # No trusted_proxies: Caddy replaces any X-Forwarded-For sent by the client with
 # the address it sees. The app's per-IP rate limit (lib/rate-limit.ts) relies on
 # that, so keep it in mind before adding trusted_proxies or a CDN in front.
+{
+	servers {
+		# No HTTP/3: UDP 443 is not open, so browsers shouldn't be told to try it.
+		protocols h1 h2
+	}
+}
 
 # Production
-:80 {
+movienightpicker.watch {
+	reverse_proxy app-production:3000
+}
+
+www.movienightpicker.watch {
+	redir https://movienightpicker.watch{uri} permanent
+}
+
+# Any other host on port 80: the Elastic IP, the EC2 DNS name, and deploy.sh's
+# health check on the server (http://127.0.0.1/api/health). Plain HTTP, so it
+# keeps working even if the certificate can't be renewed.
+http:// {
 	reverse_proxy app-production:3000
 }
 
