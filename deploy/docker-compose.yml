@@ -52,6 +52,8 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      # HTTPS for the domain. TCP only: HTTP/3 is off in the Caddyfile.
+      - "443:443"
       - "8080:8080"
     volumes:
       # A single-file mount follows the file's inode: update the Caddyfile in
@@ -64,5 +66,7 @@ services:
     logging: *logging
 
 volumes:
+  # Holds the HTTPS certificates and ACME account. Never remove it (no
+  # `down -v`): Let's Encrypt limits how often the same certificate is issued.
   caddy_data:
   caddy_config:

@@ -35,6 +35,16 @@ resource "aws_vpc_security_group_ingress_rule" "http" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
+# HTTPS for the production domain (Caddy, deploy/Caddyfile). TCP only.
+resource "aws_vpc_security_group_ingress_rule" "https" {
+  security_group_id = aws_security_group.server.id
+  description       = "Production HTTPS"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 # Staging is admin-only: the IP allowlist is its only protection.
 resource "aws_vpc_security_group_ingress_rule" "staging" {
   security_group_id = aws_security_group.server.id

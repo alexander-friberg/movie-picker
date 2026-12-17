@@ -1,4 +1,5 @@
-# Deploy (T11b): develop -> staging (:8080), main -> production (:80).
+# Deploy (T11b): develop -> staging (:8080), main -> production
+# (https://movienightpicker.watch, and :80 on the IP).
 #
 # develop builds the image once and tags it with the commit SHA and the commit's
 # tree hash. main never builds: it finds the image whose tree matches (the
@@ -23,6 +24,7 @@ permissions: {}
 
 env:
   AWS_REGION: eu-north-1 # same as var.region in infra/terraform
+  PUBLIC_URL: https://movienightpicker.watch # same as deploy/Caddyfile
 
 jobs:
   ci:
@@ -219,10 +221,15 @@ jobs:
           "
 
       # Staging (:8080) is only open to my_ip, so only production is checked
-      # from outside; deploy.sh has already checked both on the server.
+      # from outside; deploy.sh has already checked both on the server, over
+      # HTTP. This also checks the domain's DNS and HTTPS certificate. Caddy
+      # may still be getting its first certificate, hence the retries on any
+      # error (a TLS failure is not retried otherwise). If this step fails, the
+      # new version is already running and nothing is rolled back: look at the
+      # DNS, port 443 and `docker compose logs caddy` on the server.
       - name: Public health check (production)
         if: steps.current.outputs.deploy == 'true' && env.ENVIRONMENT == 'production'
-        run: curl -fsS --max-time 10 --retry 3 --retry-delay 5 "http://$DEPLOY_HOST/api/health"
+        run: curl -fsS --max-time 10 --retry 6 --retry-delay 10 --retry-all-errors "$PUBLIC_URL/api/health"
 
       - name: Close SSH
         if: always() && steps.open.outputs.cidr != ''
