@@ -57,7 +57,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - State is local and gitignored. Claude only runs `fmt`, `validate` and, with permission, `plan`.
   - Done when: `terraform validate` passes and the plan shows the expected resources.
 
-- [ ] **T09 – [Alex] Create the server**
+- [x] **T09 – [Alex] Create the server**
   - Depends on: T08
   - Generate the CI deploy key (`ssh-keygen -t ed25519 -f ~/.ssh/movie-picker-deploy`) before `terraform apply`.
   - Run `terraform apply`; add a budget alert in AWS Budgets; copy the production and staging env files to `/srv/movie-picker/` on the server (owned by `deploy`, mode 0600, with `sudo install`).
@@ -83,7 +83,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - The workflow logs in to GHCR on the server with `GITHUB_TOKEN` for the pull and runs `deploy.sh`. `docker-compose.yml`, `Caddyfile` and `deploy.sh` are shared by both environments, so only production deploys copy them to the server (staging only when they are missing).
   - Secrets used: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`; variables `AWS_DEPLOY_ROLE_ARN` and `DEPLOY_SECURITY_GROUP_ID` (both `terraform output`; GHCR uses `GITHUB_TOKEN`).
 
-- [ ] **T12 – [Alex] GitHub setup and first deploy**
+- [x] **T12 – [Alex] GitHub setup and first deploy**
   - Depends on: T09, T11b
   - Add the Actions secrets and variables, protect `main` (required check: `checks` from CI), create `develop`, merge, and confirm production (`http://<elastic-ip>` or the EC2 public DNS name) and staging (same address, port 8080) both answer.
   - On the server, check `docker compose version` supports `up --pull missing` (deploy.sh needs it).
@@ -92,37 +92,39 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 ## Phase 3 – Core features
 
-- [ ] **T13 – `/api/search`**
+- [x] **T13 – `/api/search`**
   - Depends on: T04
   - Validates the query (2–100 characters), calls `searchMovies`, returns at most 6 results. Errors return a clear status and message.
+  - Rate limited per IP (30 searches per 10 s, in memory, `lib/rate-limit.ts`); over the limit answers 429 with `Retry-After`. T16 reuses the limiter for `/api/pick`.
+  - Movies with a 0 rating (nobody has voted) are put after the rest before the 6 are taken (added in T14).
 
-- [ ] **T14 – Search box with autocomplete**
+- [x] **T14 – Search box with autocomplete**
   - Depends on: T03, T13
   - Debounced (~300 ms) search; suggestion list with Add / "On the list"; keyboard support (arrows, Enter, Escape); matches the pick-screen screenshot.
 
-- [ ] **T15 – Tonight's list**
+- [x] **T15 – Tonight's list**
   - Depends on: T03
   - Add and remove movies, numbered rows, "N of 10" counter, max 10, stored in `sessionStorage` and restored on reload; empty state.
 
-- [ ] **T16 – `/api/pick`**
+- [x] **T16 – `/api/pick`**
   - Depends on: T05
   - Validates 2–10 movies, calls `pickMovie`, returns the chosen movie and reason. Basic per-IP rate limit (in memory).
 
-- [ ] **T17 – Pick button and answer page**
+- [x] **T17 – Pick button and answer page**
   - Depends on: T14, T15, T16
   - "Pick for us" disabled below two movies, loading state while waiting, then `/result` shows the poster, title, year, genres, "Why", "Also on the list", and the two buttons, as in the answer-screen screenshot. "Change the list" keeps the list; "New list" clears it.
 
 ## Phase 4 – Polish and robustness
 
-- [ ] **T18 – Error states**
+- [x] **T18 – Error states**
   - Depends on: T17
   - Friendly messages for TMDB down, Groq rate-limited, and network errors; nothing crashes to a blank page.
 
-- [ ] **T19 – Mobile and accessibility pass**
+- [x] **T19 – Mobile and accessibility pass**
   - Depends on: T17
   - Check both pages at 375 px wide and with keyboard only; fix what fails the UI rules.
 
-- [ ] **T20 – Rollback test**
+- [x] **T20 – Rollback test**
   - Depends on: T12
   - Deploy a deliberately broken health check to staging and confirm the workflow refuses it; document the result in the devlog.
 

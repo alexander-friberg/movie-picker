@@ -115,3 +115,84 @@ Entry format:
 - **Cause:** The role's trust policy expected the subject `repo:alexander-friberg/movie-picker:ref:refs/heads/develop`. This repository sends GitHub's immutable subject, which adds the numeric owner and repository IDs: `repo:alexander-friberg@293920356/movie-picker@1481882067:ref:refs/heads/develop`. `gh api repos/alexander-friberg/movie-picker/actions/oidc/customization/sub` shows `"use_immutable_subject": true` and the prefix.
 - **Solution:** Replaced the `github_repo` variable with `github_subject_prefix`, which holds the immutable prefix, and used it for both branches in the trust policy. `terraform plan` shows one in-place change to the role. The immutable format was kept, because a deleted and re-created repository with the same name can't use the role. Not yet confirmed: the change still has to be applied and the deploy re-run.
 - **Lesson:** Check the provider's actual token format (here the `sub` claim) before writing a trust policy from examples.
+
+### 2026-12-16 – Confirmed: first deploys to staging and production
+
+- **Phase:** implementation
+- **Task:** T12
+- **Problem:** The previous entry's fix was not yet confirmed by a deploy.
+- **Cause:** –
+- **Solution:** After `terraform apply` updated the role, the deploy runs for `develop` and `main` both passed. `/api/health` on port 80 (production) and port 8080 (staging) both answer `{"status":"ok","version":"ee3e738af649096dc2d89407ada63c537281b5cf"}`, the same version, so production runs the image built and tested on staging. The pages and their CSS, JavaScript and font files answer 200.
+- **Lesson:** –
+
+### 2026-12-16 – The format hook turned a `let` into a `const` between edits
+
+- **Phase:** implementation
+- **Task:** T15
+- **Problem:** `bun run typecheck` failed with "TS2588: Cannot assign to 'memoryOnly' because it is a constant" in `lib/tonight-list.ts`. The file had been written with `let memoryOnly = false;`.
+- **Cause:** `.claude/hooks/format.sh` runs `eslint --fix` after every edit. The variable was declared in one edit and only reassigned in the next, so between the two edits ESLint's `prefer-const` rule saw a `let` that was never reassigned and changed it to `const`.
+- **Solution:** Changed it back to `let`. Lint and typecheck pass.
+- **Lesson:** With an auto-fixing hook, make an edit that declares a variable and the edit that reassigns it in one step, or check the file after a series of edits.
+
+### 2026-12-16 – A route test for Groq 500 timed out after 5 s
+
+- **Phase:** implementation
+- **Task:** T16
+- **Problem:** The test "answers 502 when Groq fails" failed with "TestTimeoutError: Test timed out in 5000ms".
+- **Cause:** `pickMovie` calls `generateText` with `maxRetries: 2`. The AI SDK retries a 500 with exponential backoff (about 2 s, then 4 s), so the mocked failure took about 6 s before the route could answer.
+- **Solution:** The mocked 500 response sends a `retry-after-ms: 1` header, as the 429 tests already did. The SDK honours it, so the retries run at once. The route itself is unchanged: in production the backoff is wanted, and the 25 s timeout still caps the wait.
+- **Lesson:** Any mocked Groq error that the SDK retries needs `retry-after-ms` in tests, not only 429s.
+
+### 2026-12-16 – Next.js keeps visited pages mounted but hidden
+
+- **Phase:** implementation
+- **Task:** T17
+- **Problem:** The reviewer found that pressing Back after "New list" would show `/result` as an empty page instead of going to the pick screen. Similar old state could show on the pick screen after coming back from `/result` (the button stuck on "Picking…", an old error message).
+- **Cause:** With `cacheComponents: true`, Next.js 16 wraps recent routes in React `<Activity>`: a page you leave is hidden, not unmounted, and its state and refs survive. `/result` kept a `leaving` flag set to `true`, so its "nothing saved → go to /" redirect was skipped when Back showed it again. Hiding a page does run its effect cleanups, and showing it runs the effects again.
+- **Solution:** State that must not survive a hide is reset in an effect cleanup (the `leaving` flag in `PickResult`; `picking` and the error in `PickButton`). Tests render the components inside `<Activity>`, switch it to hidden and back, and check the result. Removing either reset makes those tests fail.
+- **Lesson:** With `cacheComponents`, "leaving a page" no longer means unmount. Any state that describes a moment (loading, leaving, an error) needs a reset when the page is hidden.
+
+### 2026-12-17 – Next.js 16 error files get `retry`, not `reset`
+
+- **Phase:** implementation
+- **Task:** T18
+- **Problem:** The T18 plan had `app/error.tsx` calling `reset()` with `error: Error & { digest?: string }`, as in older Next.js guides. Separately, the format hook stopped the "Back to the list" link in the crash screen with "Do not use an `<a>` element to navigate to `/`. Use `<Link />` from `next/link` instead" (`@next/next/no-html-link-for-pages`).
+- **Cause:** The docs bundled with Next.js 16.4 (`node_modules/next/dist/docs/.../error.md`) say error components get `retry()`, which fetches and renders the segment again, and `error: unknown`, because a Client Component can throw any value. `reset()` still exists, but only clears the error state without fetching again. The plain `<a>` was meant to force a full page load in case the root layout had crashed, but the project's ESLint config forbids it.
+- **Solution:** `app/error.tsx` and `app/global-error.tsx` take `{ error: unknown; retry }` and pass both to a shared `CrashScreen`. The back link uses `next/link`. Lint, typecheck, tests and `bun run build` pass.
+- **Lesson:** For Next.js file conventions, read the docs in `node_modules/next/dist/docs` for the installed version, not memory or older guides.
+
+### 2026-12-17 – Two buttons in a row don't fit on a 375 px screen
+
+- **Phase:** implementation
+- **Task:** T19
+- **Problem:** Reading the code for a 375 px screen (311 px of content after the 32 px side padding) showed two layout faults. "Change the list" and "New list" on `/result` need about 340 px side by side, so "New list" wrapped onto its own line at its own width (the T18 crash screen had the same problem). In the suggestion list, a long title with no spaces could push "Add" or "On the list" out of the row, because the title had no `min-w-0`.
+- **Cause:** The approved screenshots are desktop-only, so the narrow layout had never been designed. A flex item doesn't shrink below its longest word unless it has `min-w-0`.
+- **Solution:** Below the `wide` breakpoint (880 px) the button pairs on `/result` and the crash screen stack at full width; desktop is unchanged. The suggestion title got `min-w-0 break-words`. Alex checked both pages at 375 × 667 and with the keyboard only (tab order, autocomplete keys, focus after remove and after a pick, visible focus ring), and everything passed.
+- **Lesson:** When the design only shows desktop, check every row of side-by-side buttons against 311 px.
+
+### 2026-12-17 – Rollback test: staging refuses a broken health check
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** The pipeline had to show that it refuses an image whose health check fails on the server, not only one that fails CI. Before the test, staging answered `ok` on `8dad264` and production `ok` on `ee3e738`. (`739bcaa`, a docs commit, was pushed together with the test commit, so only the test commit was deployed.)
+- **Cause:** Planned: commit `4318f68` broke `/api/health` on purpose. It answered 503 `{"status":"broken"}`, and its route test was changed to match, so CI passed and the fault only showed at deploy time.
+- **Solution:** In run 50040499493, CI (39 s) and the image build (1 m 0 s) passed. "Deploy staging" started the container at 11:20:13Z; at 11:21:14Z, after `deploy.sh`'s 60 s wait, it printed "Health check failed for staging on 4318f68…" with the container's last log lines and exited 1, which failed the job. "Close SSH" and "Remove the SSH key" still ran. (The public production check is skipped on every staging deploy.) Staging then answered 503 `broken` on `4318f68`, because by design (T11a) only production restarts the previous tag. Production stayed `ok` on `ee3e738`. The revert `dcfd131` deployed green in run 50041434049 (deploy job 29 s), and staging answered `ok` on `dcfd131` again. The production rollback was tested locally in T11a, not on the server.
+- **Lesson:** A failed staging deploy leaves staging broken until the next good deploy. The `main` deploy does not check staging's health, so don't merge `develop` into `main` while staging is red.
+
+### 2026-12-17 – The Bash guard hook blocks commands that mention `process.env`
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** Two shell commands were blocked with "Blocked: commands may not touch .env files. Ask Alex for the value.": one wrote `app/api/health/route.ts` with a heredoc, the other appended this devlog entry.
+- **Cause:** `.claude/hooks/guard-bash.sh` matches the text `.env` anywhere in the command, and both commands contained `process.env`. No `.env` file was involved.
+- **Solution:** The files were written with the Write and Edit tools instead. The hook was not changed; making it match only `.env` file paths is left for Alex to decide.
+- **Lesson:** Write text that mentions `process.env` with the file tools, not with shell heredocs.
+
+### 2026-12-17 – GitHub masks a common word in the deploy logs
+
+- **Phase:** completion
+- **Task:** T20
+- **Problem:** In the deploy job log, one step name shows `***` in place of an ordinary word.
+- **Cause:** The `DEPLOY_USER` secret holds a common word, and GitHub masks every occurrence of a secret's value in logs, step names included.
+- **Solution:** None yet; it is only cosmetic. A user name is not secret, so `DEPLOY_USER` could be a repository variable instead.
+- **Lesson:** A secret whose value is a common word hides that word everywhere in the logs.

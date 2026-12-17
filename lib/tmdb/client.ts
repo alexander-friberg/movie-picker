@@ -16,6 +16,14 @@ export class TmdbError extends Error {
   }
 }
 
+/** TMDB_API_KEY is missing from the server's environment. */
+export class TmdbConfigError extends Error {
+  constructor() {
+    super("TMDB_API_KEY is not set");
+    this.name = "TmdbConfigError";
+  }
+}
+
 const TIMEOUT_MS = 5000;
 
 // The outer shape must match. Each result is checked on its own, so one bad
@@ -54,6 +62,7 @@ function toMovie(movie: TmdbMovie): Movie {
  * shape are skipped.
  *
  * Throws:
+ * - TmdbConfigError when TMDB_API_KEY is not set
  * - TmdbError on a non-2xx answer (has `status`)
  * - ZodError when the response is not a TMDB search response at all
  * - DOMException "TimeoutError" when TMDB takes longer than 5 s
@@ -62,7 +71,7 @@ function toMovie(movie: TmdbMovie): Movie {
 export async function searchMovies(query: string): Promise<Movie[]> {
   const token = process.env.TMDB_API_KEY;
   if (!token) {
-    throw new Error("TMDB_API_KEY is not set");
+    throw new TmdbConfigError();
   }
 
   const url = new URL(`${TMDB_API_URL}/search/movie`);

@@ -1,6 +1,10 @@
 # Reverse proxy for the server (ADR 0004).
 # Site addresses are ports, not hostnames, so the site answers on the Elastic IP
 # and on the EC2 public DNS name. Plain HTTP for now; HTTPS on the IP is task T21.
+#
+# No trusted_proxies: Caddy replaces any X-Forwarded-For sent by the client with
+# the address it sees. The app's per-IP rate limit (lib/rate-limit.ts) relies on
+# that, so keep it in mind before adding trusted_proxies or a CDN in front.
 
 # Production
 :80 {
