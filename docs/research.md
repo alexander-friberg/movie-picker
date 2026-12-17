@@ -46,25 +46,25 @@ Most information came from official documentation, because pricing, free tiers a
 
 The app is one TypeScript project: Next.js serves both the UI and the server code, Groq is the AI provider through the Vercel AI SDK, and TMDB is the movie data source. It runs as a Docker container on one EC2 instance. The guiding rule: real data decides which movies exist, the AI decides which one fits.
 
-| Area | Choice | Why | Alternatives considered |
-| --- | --- | --- | --- |
-| Package manager | Bun | Fast installs and script runner; tests still run on Vitest via `bun run test` | npm, pnpm |
-| Language | TypeScript (strict mode) | One typed language for frontend and backend; catches errors before runtime | Python, C# |
-| Framework | Next.js (App Router) | UI and server code in one project; server-side code keeps API keys off the client | React SPA + separate API (two projects to deploy) |
-| UI | React + Tailwind CSS | Fast, consistent styling; easy to make mobile-first | Plain CSS, a component library |
-| AI integration | Vercel AI SDK (`ai`, `@ai-sdk/groq`) | Structured output (`generateText` with `Output.object`) returns typed objects from a Zod schema; switching provider is a one-line change | Calling the Groq SDK directly |
-| AI provider | Groq (gpt-oss-120b, see ADR 0005) | Free tier, no credit card, rate-limit errors instead of charges | Gemini (free tier not allowed for EEA users), OpenAI / Claude API (paid), Bedrock (unclear if credits cover it) |
-| Validation | Zod | One schema validates AI output, form input and TMDB responses | Manual checks |
-| Movie data | TMDB API | Free for non-commercial use; title search for the autocomplete and details for each movie | OMDb (no streaming data), IMDb (strict terms) |
-| State | Browser sessionStorage, no database | The list only matters for the current session; no login, no rooms, nothing to store on the server | SQLite (only needed if results should be saved or shared later) |
-| Testing | Vitest + MSW | Fast tests; MSW fakes TMDB and Groq so tests don't use API quota | Jest, testing against live APIs |
-| Code quality | ESLint, Prettier, gitleaks | Consistent code; gitleaks stops API keys from being committed | — |
-| Packaging | Docker (Next.js standalone output) + Docker Compose | Build once in CI; the same image runs in staging and production | Building on the server with `git clone` |
-| Reverse proxy | Caddy | Very short config; serves HTTP now and can switch on automatic HTTPS if a domain is added later | Nginx (used in Level 3) |
-| Infrastructure | Terraform | EC2, security group and Elastic IP defined as code, reproducible | Clicking in the AWS console |
-| Server setup | cloud-init | Installs Docker on first boot; the same boot-script idea as Level 3 | Ansible (more powerful, more setup) |
-| CI/CD | GitHub Actions + GitHub Container Registry | Tests on every PR, builds and deploys on merge | AWS CodePipeline |
-| Development | Claude Code + Neovim | Agentic implementation with rules and review; see the workflow section | — |
+| Area            | Choice                                              | Why                                                                                                                                      | Alternatives considered                                                                                         |
+| --------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Package manager | Bun                                                 | Fast installs and script runner; tests still run on Vitest via `bun run test`                                                            | npm, pnpm                                                                                                       |
+| Language        | TypeScript (strict mode)                            | One typed language for frontend and backend; catches errors before runtime                                                               | Python, C#                                                                                                      |
+| Framework       | Next.js (App Router)                                | UI and server code in one project; server-side code keeps API keys off the client                                                        | React SPA + separate API (two projects to deploy)                                                               |
+| UI              | React + Tailwind CSS                                | Fast, consistent styling; easy to make mobile-first                                                                                      | Plain CSS, a component library                                                                                  |
+| AI integration  | Vercel AI SDK (`ai`, `@ai-sdk/groq`)                | Structured output (`generateText` with `Output.object`) returns typed objects from a Zod schema; switching provider is a one-line change | Calling the Groq SDK directly                                                                                   |
+| AI provider     | Groq (gpt-oss-120b, see ADR 0005)                   | Free tier, no credit card, rate-limit errors instead of charges                                                                          | Gemini (free tier not allowed for EEA users), OpenAI / Claude API (paid), Bedrock (unclear if credits cover it) |
+| Validation      | Zod                                                 | One schema validates AI output, form input and TMDB responses                                                                            | Manual checks                                                                                                   |
+| Movie data      | TMDB API                                            | Free for non-commercial use; title search for the autocomplete and details for each movie                                                | OMDb (no streaming data), IMDb (strict terms)                                                                   |
+| State           | Browser sessionStorage, no database                 | The list only matters for the current session; no login, no rooms, nothing to store on the server                                        | SQLite (only needed if results should be saved or shared later)                                                 |
+| Testing         | Vitest + MSW                                        | Fast tests; MSW fakes TMDB and Groq so tests don't use API quota                                                                         | Jest, testing against live APIs                                                                                 |
+| Code quality    | ESLint, Prettier, gitleaks                          | Consistent code; gitleaks stops API keys from being committed                                                                            | —                                                                                                               |
+| Packaging       | Docker (Next.js standalone output) + Docker Compose | Build once in CI; the same image runs in staging and production                                                                          | Building on the server with `git clone`                                                                         |
+| Reverse proxy   | Caddy                                               | Very short config; serves the domain over automatic HTTPS, getting and renewing Let's Encrypt certificates itself (ADR 0006)             | Nginx (used in Level 3)                                                                                         |
+| Infrastructure  | Terraform                                           | EC2, security group and Elastic IP defined as code, reproducible                                                                         | Clicking in the AWS console                                                                                     |
+| Server setup    | cloud-init                                          | Installs Docker on first boot; the same boot-script idea as Level 3                                                                      | Ansible (more powerful, more setup)                                                                             |
+| CI/CD           | GitHub Actions + GitHub Container Registry          | Tests on every PR, builds and deploys on merge                                                                                           | AWS CodePipeline                                                                                                |
+| Development     | Claude Code + Neovim                                | Agentic implementation with rules and review; see the workflow section                                                                   | —                                                                                                               |
 
 **Decoupling the AI:** all AI calls go through one module (`lib/ai`). The rest of the app only knows one function, "pick a movie from this list", so the provider or model can change without touching the UI.
 
@@ -92,12 +92,12 @@ The interface is two screens, designed as a clickable mockup before any code: a 
 
 Terraform creates the server, cloud-init prepares it, and GitHub Actions ships a tested Docker image to it. Nothing is built or edited by hand on the server.
 
-| Layer | Tool | What it does |
-| --- | --- | --- |
-| Infrastructure | Terraform | Creates the EC2 instance, the security group (80 open; 8080 for staging and 22 for SSH only from my IP) and an Elastic IP |
-| Server setup | cloud-init | Installs Docker and Docker Compose on first boot |
-| Application | Docker Compose + Caddy | Runs the Next.js containers; Caddy routes traffic to production and staging |
-| Delivery | GitHub Actions + GHCR | Runs the checks, builds the image and deploys it over SSH |
+| Layer          | Tool                   | What it does                                                                                                                      |
+| -------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Infrastructure | Terraform              | Creates the EC2 instance, the security group (80 and 443 open; 8080 for staging and 22 for SSH only from my IP) and an Elastic IP |
+| Server setup   | cloud-init             | Installs Docker and Docker Compose on first boot                                                                                  |
+| Application    | Docker Compose + Caddy | Runs the Next.js containers; Caddy routes traffic to production and staging                                                       |
+| Delivery       | GitHub Actions + GHCR  | Runs the checks, builds the image and deploys it over SSH                                                                         |
 
 **Why not clone the repo and build on the server (as in Level 3):**
 
@@ -113,7 +113,7 @@ With Docker the image is built once in CI, and staging and production run the ex
 - `develop` deploys automatically to **staging**.
 - `main` is protected and deploys the same image to **production**.
 
-Staging and production run as two app containers on the same instance. With no domain, Caddy serves production on port 80 and staging on port 8080, so both are reachable through the Elastic IP or the instance's public DNS name.
+Staging and production run as two app containers on the same instance. Caddy serves production on `https://movienightpicker.watch` and staging on port 8080 over HTTP, open only to my IP. Production also still answers over HTTP on the Elastic IP (ADR 0006).
 
 ![Deployment pipeline: feature branch, CI checks, merge to develop, build and push the image, deploy to staging, merge to main, deploy to production, health check](images/deployment-pipeline.png)
 
@@ -132,11 +132,11 @@ Full redundancy (a load balancer and several instances) is out of scope: extra i
 
 - The boot script (cloud-init) installs Docker instead of building the app.
 - The app arrives as a tested image from CI instead of through `git clone`.
-- Caddy replaces Nginx as the reverse proxy, running in a container. Like in Level 3, the site answers on the instance's public IP and public DNS name over HTTP.
+- Caddy replaces Nginx as the reverse proxy, running in a container. Like in Level 3, the site also answers on the instance's public IP and public DNS name over HTTP; production itself is served on the domain over HTTPS (ADR 0006).
 
 **AWS account:** the app runs on my own AWS account, so it can stay online all the time. A budget alert in AWS Budgets warns before the credits run low.
 
-**HTTP, no domain:** the project has no domain name, so the site is served over HTTP. Let's Encrypt refuses certificates for EC2 public DNS names (`ec2-…compute.amazonaws.com`), but since January 2026 it issues short-lived certificates for IP addresses; trying that with Caddy is an optional task. The app handles no logins or personal data, so HTTP is acceptable for this project.
+**A domain with HTTPS:** production runs on the domain `movienightpicker.watch`, bought at Porkbun, with a Let's Encrypt certificate that Caddy gets and renews itself (ADR 0006). The first plan had no domain and served HTTP on the Elastic IP (ADR 0004). Let's Encrypt refuses certificates for EC2 public DNS names (`ec2-…compute.amazonaws.com`), and a short-lived certificate for the IP address was an optional task that the domain made unnecessary.
 
 ## Development workflow with Claude Code
 
@@ -144,12 +144,12 @@ Claude Code implements one task at a time from a written backlog, following rule
 
 **Files in the repo**
 
-| File | Purpose |
-| --- | --- |
-| `CLAUDE.md` | Project summary, stack, commands, architecture rules, definition of done, forbidden actions |
-| `.claude/rules/` | Scoped rules: testing, UI and accessibility, documentation (always in English) |
-| `docs/tasks.md` | Backlog: small tasks, each with acceptance criteria |
-| `docs/devlog.md` | One entry per problem: problem, cause, solution, lesson. The source for the later documentation phases |
+| File              | Purpose                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md`       | Project summary, stack, commands, architecture rules, definition of done, forbidden actions               |
+| `.claude/rules/`  | Scoped rules: testing, UI and accessibility, documentation (always in English)                            |
+| `docs/tasks.md`   | Backlog: small tasks, each with acceptance criteria                                                       |
+| `docs/devlog.md`  | One entry per problem: problem, cause, solution, lesson. The source for the later documentation phases    |
 | `docs/decisions/` | Short decision records for bigger choices, such as Groq over Gemini or Docker over building on the server |
 
 **Architecture rules in CLAUDE.md**
@@ -210,20 +210,20 @@ The work is split into five phases, and each one ends with something that works.
 
 ## Problems and solutions during research
 
-| Problem | Solution |
-| --- | --- |
-| Hard to choose what to build; the first ideas (IT/DevOps tools) felt like copies of tools that already exist | Set three criteria: a real everyday problem, AI as the core, easy to demo. Brainstormed many ideas and picked the one that met all three. |
-| The AI could answer with a movie that is not on the group's list, or invent one | The AI gets the list with TMDB IDs and must answer with one of them. The code rejects any ID that is not on the list. |
-| AI answers in free text are hard for code to use | Structured Outputs plus Zod validation of every answer. If validation fails: retry once, then fall back to the highest-rated movie on the list. |
-| Gemini's free tier looked attractive, but its terms only allow paid services for apps used in the EEA | Chose Groq, which has a free tier without this restriction. The AI SDK keeps the provider swappable. |
-| Groq's tokens-per-minute limit can be hit if prompts contain long movie descriptions | Send only ID, title, year, genres and a shortened overview; cap the list at 10 movies; retry with backoff on rate-limit errors. |
-| Unclear whether AWS credits cover Bedrock model calls | Did not depend on Bedrock. Hosting runs on EC2; the AI runs on an external API. |
-| Building Next.js on a small server can run out of memory, and what runs would differ from what was tested | Build the Docker image once in CI and deploy the same image to staging and production. |
-| The course's Level 3 deployment clones and builds the app on the server, which does not suit a Next.js app with separate staging and production | Kept Level 3's base (Terraform and a boot script) and extended it: the boot script installs Docker, CI delivers a tested image over SSH, and Caddy replaces Nginx. |
-| "Redundancy" on one server is limited | Keep the app stateless (no database) and focus on realistic resilience: restart policies, health checks and rollback by image tag. |
-| Many online guides describe the old AWS Free Tier (before July 2025) | Relied on official AWS documentation and checked publication dates. |
-| No domain name, and Let's Encrypt won't issue certificates for EC2 public DNS names | Serve over HTTP on the Elastic IP and public DNS name for now; try a short-lived Let's Encrypt certificate for the IP address as an optional task. |
-| The autocomplete could send a TMDB request on every keystroke | Debounce typing, wait for at least two characters, and call TMDB through the app's own `/api/search` so the API key stays on the server. |
+| Problem                                                                                                                                         | Solution                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hard to choose what to build; the first ideas (IT/DevOps tools) felt like copies of tools that already exist                                    | Set three criteria: a real everyday problem, AI as the core, easy to demo. Brainstormed many ideas and picked the one that met all three.                                      |
+| The AI could answer with a movie that is not on the group's list, or invent one                                                                 | The AI gets the list with TMDB IDs and must answer with one of them. The code rejects any ID that is not on the list.                                                          |
+| AI answers in free text are hard for code to use                                                                                                | Structured Outputs plus Zod validation of every answer. If validation fails: retry once, then fall back to the highest-rated movie on the list.                                |
+| Gemini's free tier looked attractive, but its terms only allow paid services for apps used in the EEA                                           | Chose Groq, which has a free tier without this restriction. The AI SDK keeps the provider swappable.                                                                           |
+| Groq's tokens-per-minute limit can be hit if prompts contain long movie descriptions                                                            | Send only ID, title, year, genres and a shortened overview; cap the list at 10 movies; retry with backoff on rate-limit errors.                                                |
+| Unclear whether AWS credits cover Bedrock model calls                                                                                           | Did not depend on Bedrock. Hosting runs on EC2; the AI runs on an external API.                                                                                                |
+| Building Next.js on a small server can run out of memory, and what runs would differ from what was tested                                       | Build the Docker image once in CI and deploy the same image to staging and production.                                                                                         |
+| The course's Level 3 deployment clones and builds the app on the server, which does not suit a Next.js app with separate staging and production | Kept Level 3's base (Terraform and a boot script) and extended it: the boot script installs Docker, CI delivers a tested image over SSH, and Caddy replaces Nginx.             |
+| "Redundancy" on one server is limited                                                                                                           | Keep the app stateless (no database) and focus on realistic resilience: restart policies, health checks and rollback by image tag.                                             |
+| Many online guides describe the old AWS Free Tier (before July 2025)                                                                            | Relied on official AWS documentation and checked publication dates.                                                                                                            |
+| No domain name, and Let's Encrypt won't issue certificates for EC2 public DNS names                                                             | First served over HTTP on the Elastic IP (ADR 0004); later bought the domain `movienightpicker.watch` and served it over HTTPS with Caddy's automatic certificates (ADR 0006). |
+| The autocomplete could send a TMDB request on every keystroke                                                                                   | Debounce typing, wait for at least two characters, and call TMDB through the app's own `/api/search` so the API key stays on the server.                                       |
 
 ## Sources
 

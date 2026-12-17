@@ -215,3 +215,29 @@ Entry format:
   Still open: Alex's machine, which resolves through Tailscale MagicDNS (`100.100.100.100`), still could not resolve the domain after Cloudflare and Google could. The likely cause is a cached NXDOMAIN answer: the registry's negative answer carries a 3600 s TTL.
 
 - **Lesson:** Check the registry's own nameserver before blaming the DNS records. A newly registered domain can take a while to appear there, and asking too early can leave "no such domain" cached for up to an hour.
+
+### 2026-12-17 – User test on production: one tester, no problems found
+
+- **Phase:** completion
+- **Task:** T23
+- **Problem:** T23 planned a test by friends on real phones against production. The test was done by Alex alone, so it covers one person and two browsers, not a group.
+- **Cause:** –
+- **Solution:** Alex tested `https://movienightpicker.watch` in Zen and in Firefox on a mobile phone, on both mobile data and Wi-Fi. Asked about each flow (searching, adding and removing movies, picking, "Change the list", "New list", Back and reload), Alex answered that he tried it all and nothing was out of order, so no bug tasks were added. By then the cached "no such domain" answer from the previous entry had expired, and the site opened in Alex's own browser too.
+- **Lesson:** –
+
+### 2026-12-17 – A domain-only Caddyfile would have broken the deploy health check
+
+- **Phase:** completion
+- **Task:** T21b
+- **Problem:** Found while planning T21b, before any deploy. `deploy.sh` checks production through Caddy at `http://127.0.0.1:80/api/health`. Replacing the `:80` site with only the `movienightpicker.watch` site would mean that request (host `127.0.0.1`) no longer reaches the app, so every production deploy would fail its health check and roll back.
+- **Cause:** A Caddy site with a hostname only serves requests for that hostname. Caddy's automatic HTTPS also adds an HTTP-to-HTTPS redirect for the domain on port 80.
+- **Solution:** The Caddyfile keeps a catch-all `http://` site that proxies any other host to production, next to the HTTPS domain. Checked locally before the deploy: the same Caddyfile, with `local_certs` added and stand-in containers for the apps, answered:
+  - `http://127.0.0.1` with 200 from production
+  - the domain over HTTP with a 308 redirect to HTTPS, keeping the path and query
+  - the domain over HTTPS with 200
+  - `www` with a 301 redirect to the bare domain
+  - `:8080` with staging
+
+  `caddy adapt` showed the routes in the expected order. The production deploy then passed both the on-server check and the public HTTPS check.
+
+- **Lesson:** Before changing the reverse proxy's site addresses, list every client that reaches it by IP, including the deploy's own health check.

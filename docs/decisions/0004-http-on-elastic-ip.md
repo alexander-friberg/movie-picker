@@ -1,6 +1,6 @@
 # 0004. Serve over HTTP on the Elastic IP (no domain)
 
-- **Status:** Accepted
+- **Status:** Superseded by 0006
 - **Date:** 2026-12-02
 
 ## Context

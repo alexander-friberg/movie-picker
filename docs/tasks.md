@@ -147,11 +147,11 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
 
 ## Phase 5 – Testing, documentation and video
 
-- [ ] **T23 – Full test with real users**
+- [x] **T23 – Full test with real users**
   - Depends on: T19
   - [Alex] Test with friends on real phones against production; Claude logs what they found and fixes bugs as new tasks.
 
-- [ ] **T24 – Report phases**
+- [x] **T24 – Report phases**
   - Depends on: T23
   - Use `/write-phase` for implementation, completion, problems and conclusion; Alex fills in every `[TODO: Alex]`.
 
