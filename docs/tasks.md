@@ -120,7 +120,7 @@ Each task should fit in one sitting and one commit. If a task turns out bigger, 
   - Depends on: T17
   - Friendly messages for TMDB down, Groq rate-limited, and network errors; nothing crashes to a blank page.
 
-- [ ] **T19 – Mobile and accessibility pass**
+- [x] **T19 – Mobile and accessibility pass**
   - Depends on: T17
   - Check both pages at 375 px wide and with keyboard only; fix what fails the UI rules.
 

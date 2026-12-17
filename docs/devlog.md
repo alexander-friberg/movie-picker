@@ -160,3 +160,12 @@ Entry format:
 - **Cause:** The docs bundled with Next.js 16.4 (`node_modules/next/dist/docs/.../error.md`) say error components get `retry()`, which fetches and renders the segment again, and `error: unknown`, because a Client Component can throw any value. `reset()` still exists, but only clears the error state without fetching again. The plain `<a>` was meant to force a full page load in case the root layout had crashed, but the project's ESLint config forbids it.
 - **Solution:** `app/error.tsx` and `app/global-error.tsx` take `{ error: unknown; retry }` and pass both to a shared `CrashScreen`. The back link uses `next/link`. Lint, typecheck, tests and `bun run build` pass.
 - **Lesson:** For Next.js file conventions, read the docs in `node_modules/next/dist/docs` for the installed version, not memory or older guides.
+
+### 2026-12-17 – Two buttons in a row don't fit on a 375 px screen
+
+- **Phase:** implementation
+- **Task:** T19
+- **Problem:** Reading the code for a 375 px screen (311 px of content after the 32 px side padding) showed two layout faults. "Change the list" and "New list" on `/result` need about 340 px side by side, so "New list" wrapped onto its own line at its own width (the T18 crash screen had the same problem). In the suggestion list, a long title with no spaces could push "Add" or "On the list" out of the row, because the title had no `min-w-0`.
+- **Cause:** The approved screenshots are desktop-only, so the narrow layout had never been designed. A flex item doesn't shrink below its longest word unless it has `min-w-0`.
+- **Solution:** Below the `wide` breakpoint (880 px) the button pairs on `/result` and the crash screen stack at full width; desktop is unchanged. The suggestion title got `min-w-0 break-words`. Alex checked both pages at 375 × 667 and with the keyboard only (tab order, autocomplete keys, focus after remove and after a pick, visible focus ring), and everything passed.
+- **Lesson:** When the design only shows desktop, check every row of side-by-side buttons against 311 px.
